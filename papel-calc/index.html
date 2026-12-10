@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de combinaciones de papel</title>
+<meta name="claude:search" content="Calculadora para cartón corrugado: calcula ECT y BCT (fórmula McKee) de una combinación de papeles y perímetro, el BCT requerido por patrón de estiba con factor de seguridad y su inverso, busca combinaciones que cumplen un BCT objetivo y compara combinaciones lado a lado. Muestra un corte del cartón y una estiba de cajas dibujados.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for packaging engineers, dense and exact
+   IDEA a corrugator spec sheet: board cross-section + stacking test card
+   PICTURE live board cross-section with layers; stack of boxes with load on bottom box
+   COLOUR oxford blue band, white panels, kraft tan for paper, magenta for the result
+   TYPE Red Hat Display + Red Hat Text
+   LAYOUT tabs in the band; inputs left, big result + drawing right; stack on phone */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5fa,#070f26);--panel:light-dark(#fff,#0f1c3d);--ink:light-dark(#0b1f4b,#e8ecf6);--mut:light-dark(#56627f,#9aa6c4);--line:light-dark(#d6dceb,#24345e);--band:#0b1f4b;--acc:#e0115f;--kraft:light-dark(#c49a6c,#b8895a);--kraft2:light-dark(#e6cfa9,#8a6a45);--white:light-dark(#fbfbf7,#dfe3ea);--ok:light-dark(#11804a,#4fd08a);--bad:light-dark(#c4122f,#ff6b81)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+.top{background:var(--band);color:#fff;padding:24px max(4vw,16px) 0}
+.top h1{font-size:clamp(26px,4vw,40px);font-weight:800}
+.top p{margin:6px 0 16px;color:#c3cce4;max-width:70ch}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{flex:none;background:transparent;color:#c3cce4;border:0;border-radius:10px 10px 0 0;padding:12px 16px;font:600 15px "Red Hat Text",sans-serif;min-height:44px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+nav button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{padding:20px max(4vw,16px) 40px;max-width:1280px;margin:0 auto}
+.tab{display:none}.tab.on{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h2{font-size:20px;margin-bottom:12px}
+.card h3{font-size:16px;margin:16px 0 8px}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:12px}
+input,select{width:100%;font:16px "Red Hat Text",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--acc);vertical-align:middle;margin:0 8px 0 0}
+.chk{display:flex;align-items:center;color:var(--ink);font-size:15px;min-height:36px;margin:0}
+button.b{font:600 15px "Red Hat Text",sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer}
+button.b:hover{border-color:var(--ink)}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+button.s{min-height:34px;padding:5px 10px;font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.layers{display:grid;gap:8px}
+.ly{display:grid;grid-template-columns:7.5em minmax(0,1.3fr) minmax(0,1fr);gap:8px;align-items:center}
+.ly span{font-size:14px;color:var(--mut)}
+.big{font:800 clamp(44px,7vw,72px)/1 "Red Hat Display",sans-serif;color:var(--acc);letter-spacing:-.03em;white-space:nowrap}
+.big small{font-size:.38em;color:var(--ink);font-weight:700;margin-left:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin:14px 0}
+.kpi{border-top:2px solid var(--line);padding-top:6px}
+.kpi b{display:block;font:700 22px "Red Hat Display",sans-serif;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mut)}
+.fig{position:relative;min-height:190px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.note{font-size:13px;color:var(--mut);margin:10px 0 0}
+.formula{font-size:14px;background:var(--bg);border-radius:8px;padding:10px 12px;margin-top:12px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-weight:700;color:var(--mut);font-size:13px;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;border-radius:99px;padding:1px 8px;font-size:13px;font-weight:700;white-space:nowrap}
+.pill.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:16px;align-items:stretch}
+@media(max-width:520px){.split{grid-template-columns:minmax(0,1fr) 96px}.ly{grid-template-columns:5.5em minmax(0,1.2fr) minmax(0,1fr)}}
+.stack{position:relative;min-height:300px}.stack>svg{position:absolute;inset:0;width:100%;height:100%}
+.verdict{font-weight:700;margin-top:6px}
+.empty{color:var(--mut);padding:18px 0}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Calculadora de combinaciones de papel</h1>
+  <p>ECT y BCT (McKee) de una combinación, BCT requerido por estiba, búsqueda de combinaciones y comparación.</p>
+  <nav role="tablist" id="tabs">
+    <button role="tab" data-t="calc" aria-selected="true">Combinación</button>
+    <button role="tab" data-t="estiba" aria-selected="false">Estiba</button>
+    <button role="tab" data-t="buscar" aria-selected="false">Buscar combinaciones</button>
+    <button role="tab" data-t="comp" aria-selected="false">Comparar <span id="ncomp"></span></button>
+    <button role="tab" data-t="param" aria-selected="false">Parámetros</button>
+  </nav>
+</header>
+<main>
+<!-- COMBINACIÓN -->
+<section class="tab on" id="t-calc">
+  <div class="grid">
+    <div class="card">
+      <h2>Combinación y caja</h2>
+      <div class="row">
+        <div><label for="c-flute">Flauta</label><select id="c-flute"></select></div>
+        <div><label for="c-L">Largo caja (mm)</label><input id="c-L" type="number" inputmode="decimal" value="400"></div>
+        <div><label for="c-W">Ancho caja (mm)</label><input id="c-W" type="number" inputmode="decimal" value="300"></div>
+      </div>
+      <h3>Papeles (exterior → interior)</h3>
+      <div class="layers" id="c-layers"></div>
+      <p class="note">Peso en lb/MSF; valores &gt; 100 se toman como g/m².</p>
+      <div class="acts">
+        <button class="b p" id="c-add">Agregar a comparación</button>
+        <button class="b" id="c-toest">Usar en estiba</button>
+      </div>
+    </div>
+    <div class="card">
+      <label>BCT estimado (McKee)</label>
+      <div class="big" id="r-bct">–</div>
+      <div class="kpis" id="r-kpis"></div>
+      <div class="fig" id="boardfig"><svg id="board" role="img" aria-label="Corte del cartón"></svg></div>
+      <div class="legend" id="board-leg"></div>
+      <div class="formula" id="r-form"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ESTIBA -->
+<section class="tab" id="t-estiba">
+  <div class="grid">
+    <div class="card">
+      <h2>BCT requerido por patrón de estiba</h2>
+      <div class="row">
+        <div><label for="e-w">Peso por caja (kg)</label><input id="e-w" type="number" inputmode="decimal" value="12" step="0.1"></div>
+        <div><label for="e-n">Cajas de alto</label><input id="e-n" type="number" inputmode="numeric" value="6" min="1" step="1"></div>
+        <div><label for="e-sf">Factor de seguridad</label><input id="e-sf" type="number" inputmode="decimal" value="4" step="0.1"></div>
+      </div>
+      <div class="acts" id="sf-pre"></div>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="e-self">Incluir el peso de la caja inferior (carga = peso × n)</label>
+      <h3>Inverso: con un BCT disponible</h3>
+      <div class="row">
+        <div><label for="e-bct">BCT disponible</label><input id="e-bct" type="number" inputmode="decimal" value="450"></div>
+        <div><label for="e-unit">Unidad</label><select id="e-unit"><option value="kgf">kgf</option><option value="lbf">lbf</option></select></div>
+      </div>
+      <div class="acts">
+        <button class="b" id="e-fromc">Tomar BCT de la combinación</button>
+        <button class="b p" id="e-search">Buscar papel para este requerido</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="split">
+        <div>
+          <label>BCT requerido</label>
+          <div class="big" id="e-req">–</div>
+          <div class="kpis" id="e-kpis"></div>
+          <div id="e-inv"></div>
+        </div>
+        <div class="stack"><svg id="stacksvg" role="img" aria-label="Estiba de cajas"></svg></div>
+      </div>
+      <div class="formula" id="e-form"></div>
+    </div>
+  </div>
+</section>
+
+<!-- BUSCAR -->
+<section class="tab" id="t-buscar">
+  <div class="grid" style="grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr)">
+    <div class="card">
+      <h2>Combinaciones para un BCT</h2>
+      <div class="row">
+        <div><label for="s-bct">BCT objetivo</label><input id="s-bct" type="number" inputmode="decimal" value="450"></div>
+        <div><label for="s-unit">Unidad</label><select id="s-unit"><option value="kgf">kgf</option><option value="lbf">lbf</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="s-min">Superar en al menos (%)</label><input id="s-min" type="number" inputmode="decimal" value="0"></div>
+        <div><label for="s-max">Sin pasar de (%)</label><input id="s-max" type="number" inputmode="decimal" value="20"></div>
+      </div>
+      <div class="row">
+        <div><label for="s-flute">Flauta</label><select id="s-flute"></select></div>
+        <div><label for="s-L">Largo (mm)</label><input id="s-L" type="number" value="400"></div>
+        <div><label for="s-W">Ancho (mm)</label><input id="s-W" type="number" value="300"></div>
+      </div>
+      <h3>Papeles permitidos</h3>
+      <div id="s-grades"></div>
+      <label class="chk"><input type="checkbox" id="s-white">Liner exterior blanco</label>
+      <label class="chk"><input type="checkbox" id="s-mbl">Permitir Medium Baja como liner</label>
+      <label class="chk"><input type="checkbox" id="s-sym">Liners exterior e interior iguales</label>
+      <label class="chk"><input type="checkbox" id="s-cap" checked>Medium no más pesado que el liner más ligero</label>
+      <div class="row" style="margin-top:8px">
+        <div><label for="s-sort">Ordenar por</label><select id="s-sort"><option value="gsm">Menor gramaje (g/m²)</option><option value="bct">Más cercano al objetivo</option></select></div>
+      </div>
+      <button class="b p" id="s-go" style="width:100%">Buscar</button>
+    </div>
+    <div class="card">
+      <h2 id="s-title">Resultados</h2>
+      <p class="note" id="s-sum" style="margin:0 0 10px"></p>
+      <div class="scroll"><table id="s-tab"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- COMPARAR -->
+<section class="tab" id="t-comp">
+  <div class="card">
+    <h2>Comparación de combinaciones</h2>
+    <div class="row" style="max-width:640px">
+      <div><label for="k-L">Largo (mm)</label><input id="k-L" type="number" value="400"></div>
+      <div><label for="k-W">Ancho (mm)</label><input id="k-W" type="number" value="300"></div>
+      <div><label for="k-req">BCT requerido (kgf)</label><input id="k-req" type="number" value="0"></div>
+    </div>
+    <p class="note" style="margin-top:0">Todas se evalúan con la misma caja. BCT requerido 0 = sin referencia.</p>
+    <div class="scroll"><table id="k-tab"></table></div>
+    <div class="acts"><button class="b" id="k-clear">Vaciar comparación</button></div>
+  </div>
+</section>
+
+<!-- PARÁMETROS -->
+<section class="tab" id="t-param">
+  <div class="grid">
+    <div class="card">
+      <h2>Papeles</h2>
+      <div class="scroll"><table id="p-gr"></table></div>
+      <p class="note">RCT como factor del calculador SmartCo (ECT = Σ peso·RCT·take-up / 6). Pesos en lb/MSF separados por coma.</p>
+    </div>
+    <div class="card">
+      <h2>Flautas y fórmula</h2>
+      <div class="scroll"><table id="p-fl"></table></div>
+      <div class="row" style="margin-top:12px">
+        <div><label for="p-k">Constante McKee</label><input id="p-k" type="number" step="0.01"></div>
+      </div>
+      <div class="acts"><button class="b" id="p-reset">Restaurar valores</button></div>
+      <p class="note">BCT = k · ECT · √(calibre · perímetro), ECT en lb/in, calibre y perímetro en pulgadas, BCT en lbf. Take-up y calibres editables; los cambios se guardan en este navegador.</p>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+{
+const LB=4.88242764, KG=0.45359237;
+const DEF={k:5.87,
+ grades:{AK:{n:"AL Kraft",rct:2,w:"26,33,35,42,52,56,62,68,69,72",l:1,m:0,c:"kraft"},
+  AW:{n:"AL White",rct:2,w:"33,36,56,68",l:1,m:0,c:"white"},
+  AM:{n:"American Medium",rct:1.6,w:"26,33,36,41,45",l:0,m:1,c:"kraft2"},
+  MB:{n:"Medium Baja",rct:1.9,w:"33,52,56,60",l:0,m:1,c:"kraft2"},
+  FF:{n:"FFHP",rct:1.8,w:"21.5,26,28.5,31,35,41,45,52,55",l:1,m:1,c:"kraft"}},
+ flutes:{B:{tu:1.32,cal:.125},C:{tu:1.43,cal:.16},E:{tu:1.26,cal:.0625},BC:{cal:.285},EB:{cal:.185}}};
+let P;try{P=JSON.parse(localStorage.getItem("pc-params"))}catch(e){}
+if(!P||!P.grades)P=JSON.parse(JSON.stringify(DEF));
+const save=()=>{try{localStorage.setItem("pc-params",JSON.stringify(P));localStorage.setItem("pc-comp",JSON.stringify(comp))}catch(e){}};
+let comp=[];try{comp=JSON.parse(localStorage.getItem("pc-comp"))||[]}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f=(x,d=0)=>isFinite(x)?x.toLocaleString("es-MX",{minimumFractionDigits:d,maximumFractionDigits:d}):"–";
+const wts=g=>String(P.grades[g].w).split(",").map(Number).filter(x=>x>0);
+const FL=["B","C","E","BC","EB"];
+const struct=fl=>fl.length==1?[["l"],["m",fl],["l"]]:[["l"],["m",fl[0]],["l"],["m","B"],["l"]];
+const posName=(fl,i)=>fl.length==1?["Liner ext.","Medium","Liner int."][i]:["Liner ext.","Medium "+fl[0],"Liner central","Medium B","Liner int."][i];
+const lbOf=w=>w>100?w/LB:w;
+// Engine
+function board(fl,layers){ // layers [{g,w}]
+  const st=struct(fl);let e=0,gsm=0;
+  layers.forEach((L,i)=>{const G=P.grades[L.g],w=lbOf(+L.w),tu=st[i][0]=="m"?P.flutes[st[i][1]].tu:1;e+=w*G.rct*tu;gsm+=w*LB*tu});
+  return{ect:e/6,gsm,cal:P.flutes[fl].cal};
+}
+const perIn=(L,W)=>2*(+L+ +W)/25.4;
+const bctLbf=(ect,cal,Z)=>P.k*ect*Math.sqrt(cal*Z);
+const ectFor=(bLbf,cal,Z)=>bLbf/(P.k*Math.sqrt(cal*Z));
+const toKg=(v,u)=>u=="lbf"?v*KG:v;
+const label=(fl,layers)=>layers.map(L=>L.g+" "+(+L.w)).join(" / ");
+// Tabs
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>show(b.dataset.t));
+function show(t){document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t==t));document.querySelectorAll(".tab").forEach(s=>s.classList.toggle("on",s.id=="t-"+t));if(t=="comp")renderComp();if(t=="param")renderParams();if(t=="estiba")calcE()}
+["c-flute","s-flute"].forEach(id=>$(id).innerHTML=FL.map(x=>`<option${x=="C"?" selected":""}>${x}</option>`).join(""));
+// Calculator
+let cur={fl:"C",layers:[{g:"AK",w:42},{g:"AM",w:33},{g:"AK",w:42}]};
+function gradeOpts(sel,med){return Object.keys(P.grades).filter(g=>med?P.grades[g].m||g=="MB":(P.grades[g].l||g=="MB")).map(g=>`<option value="${g}"${g==sel?" selected":""}>${esc(P.grades[g].n)}</option>`).join("")}
+function renderLayers(){
+  const st=struct(cur.fl);
+  while(cur.layers.length<st.length)cur.layers.splice(cur.layers.length-1,0,cur.layers.length%2?{g:"AM",w:26}:{g:"AK",w:26});
+  cur.layers=cur.layers.slice(0,st.length);
+  if(st.length==3&&cur.layers.length==3)cur.layers[1].g=P.grades[cur.layers[1].g].m?cur.layers[1].g:"AM";
+  $("c-layers").innerHTML=st.map((s,i)=>{const L=cur.layers[i];return `<div class="ly"><span>${posName(cur.fl,i)}</span><select id="cg${i}" aria-label="Grado ${posName(cur.fl,i)}">${gradeOpts(L.g,s[0]=="m")}</select><input id="cw${i}" list="dl-${L.g}" type="number" inputmode="decimal" value="${L.w}" aria-label="Peso ${posName(cur.fl,i)}"></div>`}).join("")+
+   Object.keys(P.grades).map(g=>`<datalist id="dl-${g}">${wts(g).map(w=>`<option value="${w}">`).join("")}</datalist>`).join("");
+  st.forEach((s,i)=>{$("cg"+i).onchange=e=>{cur.layers[i].g=e.target.value;$("cw"+i).setAttribute("list","dl-"+e.target.value);calcC()};$("cw"+i).oninput=e=>{cur.layers[i].w=+e.target.value||0;calcC()}});
+  calcC();
+}
+$("c-flute").onchange=e=>{cur.fl=e.target.value;renderLayers()};
+["c-L","c-W"].forEach(id=>$(id).oninput=calcC);
+let lastC=null;
+function calcC(){
+  const b=board(cur.fl,cur.layers),Z=perIn($("c-L").value,$("c-W").value),B=bctLbf(b.ect,b.cal,Z);
+  lastC={...b,Z,B};
+  $("r-bct").innerHTML=`${f(B*KG)}<small>kgf</small>`;
+  $("r-kpis").innerHTML=[["ECT",f(b.ect,1)+" lb/in"],["ECT (kN/m)",f(b.ect*.17513,2)],["BCT",f(B)+" lbf"],["Perímetro",f(Z*25.4)+" mm"],["Calibre",f(b.cal,3)+" in"],["Gramaje",f(b.gsm)+" g/m²"]].map(k=>`<div class="kpi"><span>${k[0]}</span><b>${k[1]}</b></div>`).join("");
+  $("r-form").textContent=`BCT = ${P.k} × ${f(b.ect,2)} × √(${b.cal} × ${f(Z,2)}) = ${f(B)} lbf = ${f(B*KG)} kgf`;
+  drawBoard();
+}
+function drawBoard(){
+  const s=$("board"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const st=struct(cur.fl),cs=getComputedStyle(document.documentElement);
+  const col=g=>P.grades[g].c=="white"?"var(--white)":P.grades[g].c=="kraft2"?"var(--kraft2)":"var(--kraft)";
+  const walls=st.filter(x=>x[0]=="m").length,lt=7,pad=14;
+  const avail=H-2*pad-lt*(walls+1);const hs=st.filter(x=>x[0]=="m").map(x=>({B:.9,C:1.2,E:.5}[x[1]]));const tot=hs.reduce((a,b)=>a+b,0);
+  let y=pad,out="";const per={B:26,C:34,E:16};
+  st.forEach((x,i)=>{const L=cur.layers[i];
+    if(x[0]=="l"){out+=`<rect x="0" y="${y}" width="${W}" height="${lt}" rx="2" fill="${col(L.g)}" stroke="var(--ink)" stroke-opacity=".35"/>`;y+=lt}
+    else{const h=avail*hs[(i-1)/2]/tot,p=per[x[1]]*(h/40+.6);let d="";for(let xx=0;xx<=W;xx+=2){d+=(xx?"L":"M")+xx+" "+(y+h/2-Math.sin(xx/p*2*Math.PI)*(h/2-1)).toFixed(1)}
+      out+=`<path d="${d}" fill="none" stroke="${col(L.g)}" stroke-width="${Math.max(2,lbOf(+L.w)/12)}"/>`;y+=h}
+  });
+  s.innerHTML=out;
+  $("board-leg").innerHTML=st.map((x,i)=>{const L=cur.layers[i],G=P.grades[L.g];return `<span><i style="background:${col(L.g)};border:1px solid var(--line)"></i>${posName(cur.fl,i)}: ${esc(G.n)} ${f(lbOf(+L.w),1)} lb (${f(lbOf(+L.w)*LB)} g/m²)</span>`}).join("");
+}
+const roB=new ResizeObserver(drawBoard);roB.observe($("boardfig"));
+$("c-add").onclick=()=>{comp.push({fl:cur.fl,layers:cur.layers.map(x=>({...x}))});save();updN();$("c-add").textContent="Agregada ✓";setTimeout(()=>$("c-add").textContent="Agregar a comparación",1200)};
+$("c-toest").onclick=()=>{$("e-bct").value=Math.round(lastC.B*KG);$("e-unit").value="kgf";show("estiba")};
+// Stacking
+const SF=[["3",3],["4",4],["5",5],["6",6]];
+$("sf-pre").innerHTML=SF.map(x=>`<button class="b s" data-v="${x[1]}">FS ${x[0]}</button>`).join("");
+$("sf-pre").onclick=e=>{if(e.target.dataset.v){$("e-sf").value=e.target.dataset.v;calcE()}};
+["e-w","e-n","e-sf","e-self","e-bct","e-unit"].forEach(id=>$(id).oninput=calcE);
+$("e-fromc").onclick=()=>{$("e-bct").value=Math.round(lastC.B*KG);$("e-unit").value="kgf";calcE()};
+let lastReq=0;
+function calcE(){
+  const w=+$("e-w").value,n=Math.max(1,Math.round(+$("e-n").value)),sf=+$("e-sf").value,self=$("e-self").checked;
+  const k=self?n:n-1,load=w*k,req=load*sf;lastReq=req;
+  $("e-req").innerHTML=`${f(req)}<small>kgf</small>`;
+  $("e-kpis").innerHTML=[["Carga caja inferior",f(load,1)+" kgf"],["En lbf",f(req/KG)+" lbf"],["En N",f(req*9.80665)+" N"]].map(k=>`<div class="kpi"><span>${k[0]}</span><b>${k[1]}</b></div>`).join("");
+  const avail=toKg(+$("e-bct").value,$("e-unit").value);
+  const nMax=Math.floor(avail/(sf*w))+(self?0:1),wMax=k>0?avail/(sf*k):Infinity,sfEff=load>0?avail/load:Infinity,ok=avail>=req;
+  $("e-inv").innerHTML=`<h3>Con ${f(avail)} kgf disponibles</h3><div class="kpis"><div class="kpi"><span>Máx. cajas de alto (FS ${f(sf,1)})</span><b>${f(Math.max(nMax,0))}</b></div><div class="kpi"><span>Máx. peso por caja (${n} de alto)</span><b>${k>0?f(wMax,1)+" kg":"–"}</b></div><div class="kpi"><span>FS efectivo</span><b>${k>0?f(sfEff,2):"–"}</b></div></div><div class="verdict"><span class="pill ${ok?"ok":"bad"}">${ok?"Cumple":"No cumple"}</span> ${ok?"+":""}${f((avail/req-1)*100,1)}% vs requerido</div>`;
+  $("e-form").textContent=`BCT req. = ${f(w,2)} kg × ${k} cajas encima${self?" (incl. inferior)":""} × FS ${f(sf,1)} = ${f(req,1)} kgf`;
+  drawStack(n,ok);
+}
+function drawStack(n,ok){
+  const s=$("stacksvg"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const show=Math.min(n,12),gap=3,bh=Math.min(44,(H-30)/show-gap),bw=Math.min(W-20,120),x=(W-bw)/2;let o="";
+  for(let i=0;i<show;i++){const y=H-10-(i+1)*(bh+gap),bot=i==0;o+=`<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="${bot?"var(--acc)":"var(--kraft)"}" stroke="var(--ink)" stroke-opacity=".3"/><line x1="${x+bw*.15}" x2="${x+bw*.85}" y1="${y+bh*.3}" y2="${y+bh*.3}" stroke="${bot?"#fff":"var(--kraft2)"}" stroke-width="3" stroke-linecap="round"/>`}
+  o+=`<rect x="${x-8}" y="${H-10}" width="${bw+16}" height="8" fill="var(--mut)"/>`;
+  if(n>show)o+=`<text x="${W/2}" y="14" text-anchor="middle" font-size="13" fill="var(--mut)">${n} de alto (se muestran ${show})</text>`;
+  s.innerHTML=o;
+}
+const roS=new ResizeObserver(()=>calcE());roS.observe($("stacksvg").parentNode);
+$("e-search").onclick=()=>{$("s-bct").value=Math.round(lastReq);$("s-unit").value="kgf";$("s-L").value=$("c-L").value;$("s-W").value=$("c-W").value;show("buscar");search()};
+// Search
+function renderSG(){$("s-grades").innerHTML=Object.keys(P.grades).filter(g=>g!="AW").map(g=>`<label class="chk"><input type="checkbox" id="sg-${g}" checked>${esc(P.grades[g].n)}</label>`).join("")}
+let results=[];
+function search(){
+  const fl=$("s-flute").value,st=struct(fl),Z=perIn($("s-L").value,$("s-W").value),cal=P.flutes[fl].cal;
+  const tgt=toKg(+$("s-bct").value,$("s-unit").value)/KG,lo=tgt*(1+(+$("s-min").value||0)/100),mx=$("s-max").value===""?Infinity:tgt*(1+(+$("s-max").value)/100);
+  const eLo=ectFor(lo,cal,Z),eHi=ectFor(mx,cal,Z);
+  const on=g=>$("sg-"+g)&&$("sg-"+g).checked;
+  const opts=(med,outer)=>{let r=[];Object.keys(P.grades).forEach(g=>{const G=P.grades[g];
+      let use=med?(G.m&&on(g)):(g=="AW"?false:g=="MB"?(on(g)&&$("s-mbl").checked):(G.l&&on(g)));
+      if(!med&&outer&&$("s-white").checked)use=g=="AW";
+      if(use)wts(g).forEach(w=>r.push({g,w}))});return r};
+  const lists=st.map((x,i)=>opts(x[0]=="m",i==0));
+  if(lists.some(l=>!l.length)){results=[];renderRes(tgt,Z,cal,"Falta al menos un papel permitido para alguna posición.");return}
+  const contrib=lists.map((l,i)=>l.map(o=>{const G=P.grades[o.g],tu=st[i][0]=="m"?P.flutes[st[i][1]].tu:1;return{...o,e:o.w*G.rct*tu/6,gsm:o.w*LB*tu}}));
+  const maxFrom=contrib.map((_,i)=>contrib.slice(i).reduce((a,l)=>a+Math.max(...l.map(o=>o.e)),0));maxFrom.push(0);
+  const sym=$("s-sym").checked,cap=$("s-cap").checked,out=[];let count=0;
+  const rec=(i,sel,e)=>{
+    if(e+maxFrom[i]<eLo)return;
+    if(e>eHi)return;
+    if(i==st.length){if(e<eLo)return;
+      if(sym&&(sel[0].g!=sel[st.length-1].g||sel[0].w!=sel[st.length-1].w))return;
+      if(cap){const ml=Math.min(...sel.filter((_,j)=>st[j][0]=="l").map(o=>o.w));if(sel.some((o,j)=>st[j][0]=="m"&&o.w>ml))return}
+      count++;out.push({layers:sel.map(o=>({g:o.g,w:o.w})),ect:e,gsm:sel.reduce((a,o)=>a+o.gsm,0)});return}
+    for(const o of contrib[i])rec(i+1,sel.concat(o),e+o.e);
+  };
+  rec(0,[],0);
+  const srt=$("s-sort").value;
+  out.forEach(r=>r.B=bctLbf(r.ect,cal,Z));
+  out.sort(srt=="gsm"?(a,b)=>a.gsm-b.gsm||a.B-b.B:(a,b)=>a.B-b.B||a.gsm-b.gsm);
+  results=out.slice(0,150).map(r=>({...r,fl}));
+  renderRes(tgt,Z,cal,null,count);
+}
+function renderRes(tgt,Z,cal,err,count){
+  const fl=$("s-flute").value;
+  $("s-title").textContent=`Combinaciones ≥ ${f(tgt*KG*(1+(+$("s-min").value||0)/100))} kgf · flauta ${fl}`;
+  $("s-sum").textContent=err||`${f(count)} combinaciones cumplen; se muestran ${results.length}. Objetivo ${f(tgt*KG)} kgf (${f(tgt)} lbf), ECT mínimo ${f(ectFor(tgt*(1+(+$("s-min").value||0)/100),cal,Z),1)} lb/in, perímetro ${f(Z*25.4)} mm.`;
+  if(!results.length){$("s-tab").innerHTML=`<tr><td class="empty">${err?"":"Ninguna combinación del catálogo cae en el rango. Amplía el % máximo o permite más papeles."}</td></tr>`;return}
+  const mxB=Math.max(...results.map(r=>r.B));
+  $("s-tab").innerHTML=`<thead><tr><th>Combinación (lb/MSF)</th><th class="n">ECT</th><th class="n">BCT kgf</th><th class="n">vs obj.</th><th>BCT</th><th class="n">g/m²</th><th></th></tr></thead><tbody>`+
+   results.map((r,i)=>`<tr><td>${esc(label(r.fl,r.layers))}</td><td class="n">${f(r.ect,1)}</td><td class="n">${f(r.B*KG)}</td><td class="n">+${f((r.B/tgt-1)*100,1)}%</td><td><div class="bar"><i style="width:${r.B/mxB*100}%"></i></div></td><td class="n">${f(r.gsm)}</td><td class="n"><button class="b s" data-a="cmp" data-i="${i}">Comparar</button> <button class="b s" data-a="load" data-i="${i}">Abrir</button></td></tr>`).join("")+"</tbody>";
+}
+$("s-tab").onclick=e=>{const b=e.target.closest("button");if(!b)return;const r=results[+b.dataset.i];
+  if(b.dataset.a=="cmp"){comp.push({fl:r.fl,layers:r.layers.map(x=>({...x}))});save();updN();b.textContent="✓"}
+  else{cur={fl:r.fl,layers:r.layers.map(x=>({...x}))};$("c-flute").value=r.fl;$("c-L").value=$("s-L").value;$("c-W").value=$("s-W").value;show("calc");renderLayers()}};
+$("s-go").onclick=search;
+// Compare
+function updN(){$("ncomp").textContent=comp.length?`(${comp.length})`:""}
+["k-L","k-W","k-req"].forEach(id=>$(id).oninput=renderComp);
+function renderComp(){
+  if(!comp.length){$("k-tab").innerHTML=`<tr><td class="empty">Sin combinaciones. Agrégalas desde «Combinación» o «Buscar combinaciones».</td></tr>`;return}
+  const Z=perIn($("k-L").value,$("k-W").value),req=+$("k-req").value;
+  const rows=comp.map(c=>{const b=board(c.fl,c.layers);return{...c,...b,B:bctLbf(b.ect,b.cal,Z)*KG}});
+  const mx=Math.max(...rows.map(r=>r.B)),best=rows.reduce((a,r)=>r.B>a.B?r:a,rows[0]);
+  const base=rows[0];
+  const line=(t,fn,cls="n")=>`<tr><th>${t}</th>${rows.map((r,i)=>`<td class="${cls}">${fn(r,i)}</td>`).join("")}</tr>`;
+  $("k-tab").innerHTML=`<thead><tr><th></th>${rows.map((r,i)=>`<th class="n">#${i+1} <button class="b s" data-d="${i}" aria-label="Quitar ${i+1}">Quitar</button></th>`).join("")}</tr></thead><tbody>`+
+   line("Flauta",r=>r.fl)+
+   line("Papeles",r=>esc(label(r.fl,r.layers)),"")+
+   line("ECT lb/in",r=>f(r.ect,1))+
+   line("BCT kgf",r=>`<b>${f(r.B)}</b>`)+
+   line("BCT lbf",r=>f(r.B/KG))+
+   line("",r=>`<div class="bar"><i style="width:${r.B/mx*100}%"></i></div>`,"")+
+   line("vs #1",(r,i)=>i?((r.B>=base.B?"+":"")+f((r.B/base.B-1)*100,1)+"%"):"base")+
+   line("Gramaje g/m²",r=>f(r.gsm))+
+   line("kgf por g/m²",r=>f(r.B/r.gsm,3))+
+   line("Calibre in",r=>f(r.cal,3))+
+   (req>0?line("vs requerido",r=>`<span class="pill ${r.B>=req?"ok":"bad"}">${r.B>=req?"+":""}${f((r.B/req-1)*100,1)}%</span>`):"")+"</tbody>";
+}
+$("k-tab").onclick=e=>{const b=e.target.closest("button[data-d]");if(!b)return;comp.splice(+b.dataset.d,1);save();updN();renderComp()};
+$("k-clear").onclick=()=>{comp=[];save();updN();renderComp()};
+// Params
+function renderParams(){
+  $("p-gr").innerHTML=`<thead><tr><th>Papel</th><th class="n">RCT</th><th>Pesos lb/MSF</th></tr></thead><tbody>`+Object.keys(P.grades).map(g=>`<tr><td>${esc(P.grades[g].n)}</td><td class="n"><input style="width:5.5em" type="number" step="0.05" data-g="${g}" data-f="rct" value="${P.grades[g].rct}"></td><td><input data-g="${g}" data-f="w" value="${esc(P.grades[g].w)}"></td></tr>`).join("")+"</tbody>";
+  $("p-fl").innerHTML=`<thead><tr><th>Flauta</th><th class="n">Take-up</th><th class="n">Calibre in</th></tr></thead><tbody>`+FL.map(x=>`<tr><td>${x}</td><td class="n">${P.flutes[x].tu!=null?`<input style="width:6em" type="number" step="0.01" data-fl="${x}" data-f="tu" value="${P.flutes[x].tu}">`:"por flauta"}</td><td class="n"><input style="width:6.5em" type="number" step="0.001" data-fl="${x}" data-f="cal" value="${P.flutes[x].cal}"></td></tr>`).join("")+"</tbody>";
+  $("p-k").value=P.k;
+}
+$("t-param").oninput=e=>{const t=e.target;
+  if(t.id=="p-k")P.k=+t.value||DEF.k;
+  else if(t.dataset.g)P.grades[t.dataset.g][t.dataset.f]=t.dataset.f=="w"?t.value:+t.value;
+  else if(t.dataset.fl)P.flutes[t.dataset.fl][t.dataset.f]=+t.value;
+  save();renderLayers();};
+$("p-reset").onclick=()=>{P=JSON.parse(JSON.stringify(DEF));save();renderParams();renderLayers();renderSG()};
+renderSG();renderLayers();updN();calcE();
+}
+</script>
+</body>
+</html>
