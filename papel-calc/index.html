@@ -17,6 +17,8 @@
 @font-face{font-family:"Corporatus";src:url("fonts/corporatus.otf") format("opentype");font-display:swap}
 :root{color-scheme:light dark;--or:#FF6B00;--orp:#E85F00;--bg:light-dark(#ECF2ED,#151718);--panel:light-dark(#FAFCFA,#1F2123);--ink:light-dark(#1F2123,#F1F3F1);--mut:light-dark(#53575A,#A9AEB1);--line:light-dark(rgba(83,87,90,.2),rgba(220,225,228,.14));--zebra:light-dark(#F1F5F1,#26292b);--field:light-dark(#fff,#151718);--kraft:light-dark(#c49a6c,#b8895a);--kraft2:light-dark(#e3cba3,#8a6a45);--white:light-dark(#f4f4ee,#dfe3ea);--wood:light-dark(#8b6a48,#7a5c3d);--ok:light-dark(#11804a,#4fd08a);--bad:light-dark(#c4122f,#ff6b81);--display:"Corporatus","Michroma",sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+[data-mode=light]{color-scheme:light}
+[data-mode=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0}
@@ -113,6 +115,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="tg">
       <div class="units" role="group" aria-label="Unidades de longitud"><button id="u-in" aria-pressed="true">in</button><button id="u-mm" aria-pressed="false">mm</button></div>
       <div class="units" role="group" aria-label="Unidades de BCT"><button id="f-lbf" aria-pressed="true">lbf</button><button id="f-kgf" aria-pressed="false">kgf</button></div>
+      <div class="units" role="group" aria-label="Tema"><button id="th-light" aria-pressed="false">Claro</button><button id="th-dark" aria-pressed="false">Oscuro</button></div>
     </div>
   </div>
   <nav role="tablist" id="tabs">
@@ -299,6 +302,16 @@ let P=store("pc-params3"),shared=null;
 let comp=store("pc-comp")||[];
 let U=store("pc-unit")||"in";
 let BU=store("pc-bu")||"lbf";
+// Theme: user choice (stored) > default from host ("auto" follows the system).
+const THEME_EL=document.documentElement,THEME_DEF=(typeof opts!=="undefined"&&opts.theme)||"auto";
+let TH=store("pc-theme")||THEME_DEF;
+const mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;
+function applyTheme(){
+  if(TH=="auto")THEME_EL.removeAttribute("data-mode");else THEME_EL.setAttribute("data-mode",TH);
+  const eff=TH=="auto"?(mq&&mq.matches?"dark":"light"):TH;
+  $("th-light").setAttribute("aria-pressed",eff=="light");$("th-dark").setAttribute("aria-pressed",eff=="dark");
+}
+const setTheme=t=>{TH=t;store("pc-theme",t);applyTheme();refresh()};
 const LEN=Object.assign({Z:55,boxH:10,palH:5.5,truckH:108},store("pc-len")||{});
 const FRC=Object.assign({avail:1000,tgt:660,kreq:0},store("pc-frc")||{}); // lbf
 const save=()=>{store("pc-params3",P);store("pc-comp",comp);store("pc-unit",U);store("pc-len",LEN);store("pc-frc",FRC)};
@@ -557,6 +570,8 @@ const spErr=e=>{syncStatus("Error con SharePoint: "+((e&&e.message)||e));$("sp-p
 $("sp-push").onclick=async()=>{syncStatus("Sincronizando…");try{await DS.save(clone(P));shared=clone(P);syncStatus()}catch(e){spErr(e)}};
 $("sp-pull").onclick=async()=>{syncStatus("Leyendo la lista…");try{shared=await DS.load(DEF);P=clone(shared);paramsChanged();renderParams()}catch(e){spErr(e)}};
 // Boot
+$("th-light").onclick=()=>setTheme("light");$("th-dark").onclick=()=>setTheme("dark");
+if(mq&&mq.addEventListener)mq.addEventListener("change",()=>{if(TH=="auto"){applyTheme();refresh()}});applyTheme();
 (async()=>{try{shared=await DS.load(DEF)}catch(e){shared=clone(DEF);console.error(e)}if(!P||!P.grades)P=clone(shared);
   renderSG();setBU(BU,0);setU(U);renderLayers();updN();refresh()})();
 }

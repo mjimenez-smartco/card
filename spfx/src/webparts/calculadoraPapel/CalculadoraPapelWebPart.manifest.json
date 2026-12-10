@@ -14,6 +14,6 @@
     "title": { "default": "Calculadora de combinaciones de papel", "es-ES": "Calculadora de combinaciones de papel" },
     "description": { "default": "ECT y BCT (McKee), BCT requerido por estiba, búsqueda y comparación de combinaciones de papel." },
     "officeFabricIconFontName": "Calculator",
-    "properties": { "listsSiteUrl": "" }
+    "properties": { "listsSiteUrl": "", "theme": "auto" }
   }]
 }

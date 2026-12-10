@@ -46,6 +46,8 @@ def prefix_rules(block: str) -> str:
                 parts.append(".pcalc")
             elif s in ("html,body",):
                 continue
+            elif s.startswith("[data-mode"):
+                parts.append(".pcalc" + s)
             elif s.startswith("*"):
                 parts.append(".pcalc " + s)
             else:
@@ -74,8 +76,6 @@ while i < len(css):
     scoped.append(css[at:brace] + "{" + prefix_rules(css[brace + 1:j - 1]) + "}")
     i = j
 css_out = "\n".join(scoped)
-# SharePoint pages are light: pin the light palette, keep the app self-contained.
-css_out = css_out.replace(".pcalc{color-scheme:light dark;", ".pcalc{color-scheme:light;", 1)
 css_out += "\n.pcalc{display:block;border-radius:14px;overflow:hidden}"
 fonts = ('@import url("https://fonts.googleapis.com/css2?family=Michroma&family='
          'Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap");\n')
@@ -84,6 +84,7 @@ fonts = ('@import url("https://fonts.googleapis.com/css2?family=Michroma&family=
 body = body.replace('src="assets/logo-smartco.webp"', f'src="data:image/webp;base64,{logo}"')
 
 # ---------- logic ----------
+js = js.replace("THEME_EL=document.documentElement", "THEME_EL=root")
 js = js.replace("const $=id=>document.getElementById(id);", "const $=id=>root.querySelector('#'+id);")
 js = js.replace("document.querySelectorAll(", "root.querySelectorAll(")
 js = js.replace("document.querySelector(", "root.querySelector(")
@@ -109,7 +110,7 @@ export interface ICalcDataSource {{
 export const CSS: string = {json.dumps(fonts + css_out)};
 export const MARKUP: string = {json.dumps(body)};
 
-export function mount(root: HTMLElement, opts: {{ ds: ICalcDataSource }}): void {{
+export function mount(root: HTMLElement, opts: {{ ds: ICalcDataSource; theme?: "auto" | "light" | "dark" }}): void {{
 {js}
 }}
 """

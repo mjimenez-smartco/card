@@ -1,5 +1,5 @@
 import { Version } from '@microsoft/sp-core-library';
-import { type IPropertyPaneConfiguration, PropertyPaneTextField } from '@microsoft/sp-property-pane';
+import { type IPropertyPaneConfiguration, PropertyPaneTextField, PropertyPaneDropdown } from '@microsoft/sp-property-pane';
 import { BaseClientSideWebPart } from '@microsoft/sp-webpart-base';
 import * as strings from 'CalculadoraPapelWebPartStrings';
 import { CSS, MARKUP, mount } from './app/calcApp';
@@ -8,6 +8,8 @@ import { SharePointDataSource } from './app/spDataSource';
 export interface ICalculadoraPapelWebPartProps {
   /** Site that holds the CalcPapeles / CalcParametros lists. Empty = this site. */
   listsSiteUrl: string;
+  /** Default theme until the user picks one with the in-app toggle. */
+  theme: 'auto' | 'light' | 'dark';
 }
 
 export default class CalculadoraPapelWebPart extends BaseClientSideWebPart<ICalculadoraPapelWebPartProps> {
@@ -22,7 +24,7 @@ export default class CalculadoraPapelWebPart extends BaseClientSideWebPart<ICalc
     this.domElement.appendChild(style);
     this.domElement.appendChild(root);
     const webUrl: string = (this.properties.listsSiteUrl || this.context.pageContext.web.absoluteUrl).replace(/\/+$/, '');
-    mount(root, { ds: new SharePointDataSource(this.context.spHttpClient, webUrl) });
+    mount(root, { ds: new SharePointDataSource(this.context.spHttpClient, webUrl), theme: this.properties.theme || 'auto' });
   }
 
   protected onPropertyPaneConfigurationApplied(): void {
@@ -49,6 +51,14 @@ export default class CalculadoraPapelWebPart extends BaseClientSideWebPart<ICalc
               label: strings.ListsSiteUrlLabel,
               description: strings.ListsSiteUrlDescription,
               placeholder: 'https://contoso.sharepoint.com/sites/ingenieria'
+            }),
+            PropertyPaneDropdown('theme', {
+              label: strings.ThemeLabel,
+              options: [
+                { key: 'auto', text: strings.ThemeAuto },
+                { key: 'light', text: strings.ThemeLight },
+                { key: 'dark', text: strings.ThemeDark }
+              ]
             })
           ]
         }]

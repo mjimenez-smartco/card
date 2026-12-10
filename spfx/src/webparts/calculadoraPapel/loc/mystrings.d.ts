@@ -3,6 +3,10 @@ declare interface ICalculadoraPapelWebPartStrings {
   BasicGroupName: string;
   ListsSiteUrlLabel: string;
   ListsSiteUrlDescription: string;
+  ThemeLabel: string;
+  ThemeAuto: string;
+  ThemeLight: string;
+  ThemeDark: string;
 }
 
 declare module 'CalculadoraPapelWebPartStrings' {
