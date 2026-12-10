@@ -1,0 +1,19 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/spfx/client-side-web-part-manifest.schema.json",
+  "id": "958e606d-b894-4925-9ce5-a05aea511216",
+  "alias": "CalculadoraPapelWebPart",
+  "componentType": "WebPart",
+  "version": "*",
+  "manifestVersion": 2,
+  "requiresCustomScript": false,
+  "supportedHosts": ["SharePointWebPart", "SharePointFullPage", "TeamsTab", "TeamsPersonalApp"],
+  "supportsThemeVariants": false,
+  "preconfiguredEntries": [{
+    "groupId": "5c03119e-3074-46fd-976b-c60198311f70",
+    "group": { "default": "SmartCo" },
+    "title": { "default": "Calculadora de combinaciones de papel", "es-ES": "Calculadora de combinaciones de papel" },
+    "description": { "default": "ECT y BCT (McKee), BCT requerido por estiba, búsqueda y comparación de combinaciones de papel." },
+    "officeFabricIconFontName": "Calculator",
+    "properties": { "listsSiteUrl": "" }
+  }]
+}

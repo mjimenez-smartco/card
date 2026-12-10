@@ -18,6 +18,7 @@
 :root{color-scheme:light dark;--or:#FF6B00;--orp:#E85F00;--bg:light-dark(#ECF2ED,#151718);--panel:light-dark(#FAFCFA,#1F2123);--ink:light-dark(#1F2123,#F1F3F1);--mut:light-dark(#53575A,#A9AEB1);--line:light-dark(rgba(83,87,90,.2),rgba(220,225,228,.14));--zebra:light-dark(#F1F5F1,#26292b);--field:light-dark(#fff,#151718);--kraft:light-dark(#c49a6c,#b8895a);--kraft2:light-dark(#e3cba3,#8a6a45);--white:light-dark(#f4f4ee,#dfe3ea);--wood:light-dark(#8b6a48,#7a5c3d);--ok:light-dark(#11804a,#4fd08a);--bad:light-dark(#c4122f,#ff6b81);--display:"Corporatus","Michroma",sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.1;margin:0;font-weight:800;letter-spacing:-.01em}
@@ -291,8 +292,8 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 /* Data source. In SharePoint (SPFx) this adapter reads/writes the lists
    "CalcPapeles" (Title, Origen, Uso, Blanco, RCT, Pesos, Clave) and
    "CalcParametros" (Title = clave, Valor). Here (prueba) it keeps a copy in this browser. */
-const DS={online:false,
-  async load(){return store("pc-sp")||clone(DEF)},
+const DS={online:false,note:" (Prueba: sin conexión a SharePoint; la lista se simula en este navegador.)",
+  async load(def){return store("pc-sp")||clone(def)},
   async save(p){store("pc-sp",p);return true}};
 let P=store("pc-params3"),shared=null;
 let comp=store("pc-comp")||[];
@@ -399,7 +400,7 @@ function drawTruck(svg,cols){
       y-=c.n*bh;
     }
     const over=(floor-y)>LEN.truckH*sc+.5;
-    o+=dimV(x+bw+12,floor,floor-pH(c.n)*sc,lenTxt(pH(c.n),W<520?0:1),"");
+    o+=dimV(x+bw+12,floor,floor-pH(c.n)*sc,lenTxt(pH(c.n)),"");
     if(s.dbl)o+=dimV(x+bw+12,floor-pH(c.n)*sc,y,"","");
     o+=`<text x="${x+bw/2}" y="${floor+18}" text-anchor="middle">${esc(c.lab)}: ${c.n} de alto</text>`;
     if(over)o+=`<text x="${x+bw/2}" y="${Math.max(14,y-6)}" text-anchor="middle" style="fill:var(--bad)">Excede</text>`;
@@ -534,7 +535,7 @@ const USO={L:"Liner",M:"Medium",LM:"Liner y medium"};
 const dirty=()=>shared&&JSON.stringify(shared)!==JSON.stringify(P);
 function syncStatus(msg){
   const d=dirty();$("sp-dot").className="dot"+(d?" pend":DS.online?"":" off");
-  $("sp-status").textContent=msg||(d?"Hay cambios sin sincronizar. Solo tú los ves hasta sincronizar.":"Parámetros al día con la lista compartida.")+(DS.online?"":" (Prueba: sin conexión a SharePoint; la lista se simula en este navegador.)");
+  $("sp-status").textContent=msg||(d?"Hay cambios sin sincronizar. Solo tú los ves hasta sincronizar.":"Parámetros al día con la lista compartida.")+(DS.note||"");
   $("sp-push").disabled=!d;
 }
 function renderParams(){
@@ -552,10 +553,11 @@ $("t-param").addEventListener("click",e=>{const b=e.target.closest("button[data-
 $("p-addg").onclick=()=>{const id="G"+Date.now().toString(36);P.grades[id]={n:"AL Kraft",o:"Nuevo origen",rct:2,w:"26,33,42",u:"L",wh:0};paramsChanged();renderParams();
   const r=document.querySelector(`[data-g="${id}"][data-f="o"]`);r.focus();r.select()};
 $("p-reset").onclick=()=>{P=clone(DEF);paramsChanged();renderParams()};
-$("sp-push").onclick=async()=>{syncStatus("Sincronizando…");await DS.save(clone(P));shared=clone(P);syncStatus()};
-$("sp-pull").onclick=async()=>{syncStatus("Leyendo la lista…");shared=await DS.load();P=clone(shared);paramsChanged();renderParams()};
+const spErr=e=>{syncStatus("Error con SharePoint: "+((e&&e.message)||e));$("sp-push").disabled=false};
+$("sp-push").onclick=async()=>{syncStatus("Sincronizando…");try{await DS.save(clone(P));shared=clone(P);syncStatus()}catch(e){spErr(e)}};
+$("sp-pull").onclick=async()=>{syncStatus("Leyendo la lista…");try{shared=await DS.load(DEF);P=clone(shared);paramsChanged();renderParams()}catch(e){spErr(e)}};
 // Boot
-(async()=>{shared=await DS.load();if(!P||!P.grades)P=clone(shared);
+(async()=>{try{shared=await DS.load(DEF)}catch(e){shared=clone(DEF);console.error(e)}if(!P||!P.grades)P=clone(shared);
   renderSG();setBU(BU,0);setU(U);renderLayers();updN();refresh()})();
 }
 </script>

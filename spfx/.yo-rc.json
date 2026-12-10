@@ -1,0 +1,21 @@
+{
+  "@microsoft/generator-sharepoint": {
+    "whichFolder": "subdir",
+    "solutionName": "smartco-papel-calc",
+    "environment": "spo",
+    "useGulp": false,
+    "componentType": "webpart",
+    "template": "none",
+    "componentName": "CalculadoraPapel",
+    "plusBeta": false,
+    "isCreatingSolution": true,
+    "nodeVersion": "22.23.5",
+    "sdksVersions": {},
+    "version": "1.24.2",
+    "libraryName": "smartco-papel-calc",
+    "libraryId": "85159834-72d6-497d-85f4-90a5e168ec61",
+    "packageManager": "npm",
+    "solutionShortDescription": "smartco-papel-calc description",
+    "skipFeatureDeployment": true
+  }
+}

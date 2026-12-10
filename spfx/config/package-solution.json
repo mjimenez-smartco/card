@@ -1,0 +1,40 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/spfx-build/package-solution.schema.json",
+  "solution": {
+    "name": "smartco-calculadora-papel",
+    "id": "85159834-72d6-497d-85f4-90a5e168ec61",
+    "version": "1.0.0.0",
+    "includeClientSideAssets": true,
+    "skipFeatureDeployment": true,
+    "developer": {
+      "name": "SmartCo Packaging",
+      "websiteUrl": "https://smartco.mx",
+      "privacyUrl": "",
+      "termsOfUseUrl": "",
+      "mpnId": "Undefined-1.24.2"
+    },
+    "metadata": {
+      "shortDescription": {
+        "default": "Calculadora de ECT/BCT y combinaciones de papel"
+      },
+      "longDescription": {
+        "default": "ECT y BCT (McKee) por perímetro, BCT requerido por patrón de estiba (sencilla o doble, con altura de camión), búsqueda y comparación de combinaciones de papel. Parámetros compartidos en las listas CalcPapeles y CalcParametros."
+      },
+      "screenshotPaths": [],
+      "videoUrl": "",
+      "categories": []
+    },
+    "features": [
+      {
+        "title": "Calculadora de combinaciones de papel",
+        "description": "Web part de la calculadora de combinaciones de papel.",
+        "id": "4f2e2523-ff3f-4bc4-a23e-b7e891603b8b",
+        "version": "1.0.0.0"
+      }
+    ],
+    "title": "SmartCo - Calculadora de combinaciones de papel"
+  },
+  "paths": {
+    "zippedPackage": "solution/smartco-calculadora-papel.sppkg"
+  }
+}
