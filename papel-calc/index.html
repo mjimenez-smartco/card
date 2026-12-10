@@ -4,39 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Calculadora de combinaciones de papel</title>
-<meta name="claude:search" content="Calculadora para cartón corrugado: parte del patrón de estiba y factor de seguridad para obtener el BCT requerido, busca combinaciones de papel que lo cumplen, calcula ECT y BCT (McKee) de una combinación con su perímetro y compara combinaciones. Catálogo de papeles con orígenes editable, unidades en pulgadas o milímetros, dibujo de la estiba y del corte del cartón.">
+<meta name="claude:search" content="Calculadora para cartón corrugado: parte del patrón de estiba (sencilla o doble estiba en camión, con límite de altura) y factor de seguridad para obtener el BCT requerido, busca combinaciones de papel que lo cumplen, calcula ECT y BCT (McKee) por perímetro y compara combinaciones. Catálogo de papeles con orígenes sincronizable con una lista, unidades in/mm y lbf/kgf, dibujos de tarimas dentro del camión y del corte del cartón.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
 <style>
 /* VOICE work tool for SmartCo packaging engineers, dense and exact
-   IDEA a stacking test card that flows into a board spec sheet
-   PICTURE the pallet stack with the loaded bottom box, then the board cross-section
+   IDEA a stacking test card inside a trailer, flowing into a board spec sheet
+   PICTURE pallets drawn to scale inside the trailer height, bottom box loaded; board cross-section
    COLOUR SmartCo: paper white, ink #1F2123, gray #53575A, mist #ECF2ED, orange #FF6B00 for results
    TYPE Corporatus (brand display) + Nunito Sans
-   LAYOUT logo band + tabs in workflow order; inputs left, big result + drawing right; stacked on phone */
+   LAYOUT logo band + unit toggles + tabs in workflow order; inputs left, result + drawing right */
 @font-face{font-family:"Corporatus";src:url("fonts/corporatus.otf") format("opentype");font-display:swap}
-:root{color-scheme:light dark;--or:#FF6B00;--orp:#E85F00;--bg:light-dark(#ECF2ED,#151718);--panel:light-dark(#FAFCFA,#1F2123);--ink:light-dark(#1F2123,#F1F3F1);--mut:light-dark(#53575A,#A9AEB1);--line:light-dark(rgba(83,87,90,.2),rgba(220,225,228,.14));--field:light-dark(#fff,#151718);--kraft:light-dark(#c49a6c,#b8895a);--kraft2:light-dark(#e3cba3,#8a6a45);--white:light-dark(#f4f4ee,#dfe3ea);--ok:light-dark(#11804a,#4fd08a);--bad:light-dark(#c4122f,#ff6b81);--display:"Corporatus","Michroma",sans-serif}
+:root{color-scheme:light dark;--or:#FF6B00;--orp:#E85F00;--bg:light-dark(#ECF2ED,#151718);--panel:light-dark(#FAFCFA,#1F2123);--ink:light-dark(#1F2123,#F1F3F1);--mut:light-dark(#53575A,#A9AEB1);--line:light-dark(rgba(83,87,90,.2),rgba(220,225,228,.14));--zebra:light-dark(#F1F5F1,#26292b);--field:light-dark(#fff,#151718);--kraft:light-dark(#c49a6c,#b8895a);--kraft2:light-dark(#e3cba3,#8a6a45);--white:light-dark(#f4f4ee,#dfe3ea);--wood:light-dark(#8b6a48,#7a5c3d);--ok:light-dark(#11804a,#4fd08a);--bad:light-dark(#c4122f,#ff6b81);--display:"Corporatus","Michroma",sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.1;margin:0;font-weight:800;letter-spacing:-.01em}
 .top{background:#FAFCFA;color:#1F2123;border-bottom:3px solid var(--or);padding:18px max(4vw,16px) 0}
-.brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;justify-content:space-between}
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
 .brand img{height:42px;width:auto;max-width:60vw}
-.top h1{font-family:var(--display);font-weight:400;font-size:clamp(20px,2.6vw,28px);color:#1F2123}
+.top h1{font-family:var(--display);font-weight:400;font-size:clamp(18px,2.4vw,26px);flex:1 1 300px}
+.tg{display:flex;gap:8px;flex-wrap:wrap}
 .units{display:flex;border:1px solid rgba(83,87,90,.3);border-radius:99px;overflow:hidden}
-.units button{border:0;background:transparent;color:#53575A;font:800 14px "Nunito Sans",sans-serif;padding:8px 16px;min-height:40px;cursor:pointer}
+.units button{border:0;background:transparent;color:#53575A;font:800 14px "Nunito Sans",sans-serif;padding:8px 14px;min-height:40px;cursor:pointer}
 .units button[aria-pressed=true]{background:#1F2123;color:#fff}
 nav{display:flex;gap:2px;overflow-x:auto;margin-top:14px}
 nav button{flex:none;background:transparent;color:#53575A;border:0;border-bottom:4px solid transparent;padding:10px 14px;font:800 15px "Nunito Sans",sans-serif;min-height:44px;cursor:pointer}
 nav button[aria-selected=true]{color:#1F2123;border-bottom-color:var(--or)}
-nav button b{color:var(--or);font-weight:800}
+nav button b{color:var(--or)}
 :focus-visible{outline:3px solid var(--or);outline-offset:2px}
 main{padding:20px max(4vw,16px) 40px;max-width:1280px;margin:0 auto}
 .tab{display:none}.tab.on{display:block}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:start}
 .grid.wide{grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr)}
+.grid+.grid{margin-top:20px}
 @media(max-width:900px){.grid,.grid.wide{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
 .card h2{font-size:20px;margin-bottom:12px}
@@ -51,17 +53,21 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--or);
 .b.p{background:var(--or);border-color:var(--or);color:#1F2123}
 .b.p:hover{background:var(--orp)}
 .b.s{min-height:34px;padding:5px 10px;font-size:14px}
-.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.b:disabled{opacity:.5;cursor:default}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
 .layers{display:grid;gap:8px}
 .ly{display:grid;grid-template-columns:7.5em minmax(0,1.6fr) minmax(0,1fr);gap:8px;align-items:center}
 .ly span{font-size:14px;color:var(--mut)}
-.big{font:400 clamp(40px,6.5vw,64px)/1 var(--display);color:var(--or);white-space:nowrap}
-.big small{font:800 .36em "Nunito Sans",sans-serif;color:var(--ink);margin-left:8px}
+.big{font:400 clamp(38px,6vw,60px)/1 var(--display);color:var(--or);white-space:nowrap}
+.big small{font:800 .38em "Nunito Sans",sans-serif;color:var(--ink);margin-left:8px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin:14px 0}
 .kpi{border-top:2px solid var(--line);padding-top:6px}
-.kpi b{display:block;font-size:21px;font-weight:800;white-space:nowrap}
+.kpi b{display:block;font-size:20px;font-weight:800;white-space:nowrap}
 .kpi span{font-size:13px;color:var(--mut)}
 .fig{position:relative;min-height:190px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.tall{min-height:360px}
+svg text{font:700 12px "Nunito Sans",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+svg text.m{fill:var(--mut);font-weight:600}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid var(--line)}
 .note{font-size:13px;color:var(--mut);margin:10px 0 0}
@@ -71,21 +77,30 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 th{font-weight:800;color:var(--mut);font-size:13px;white-space:nowrap}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmp tbody tr:nth-child(odd){background:var(--zebra)}
+.cmp td{text-align:center;font-variant-numeric:tabular-nums}
+.cmp thead th{text-align:center}
+.cmp tbody th{text-align:left;color:var(--ink)}
+.cmp .bar{margin:0 auto;max-width:180px}
 .pill{display:inline-block;border-radius:99px;padding:1px 8px;font-size:13px;font-weight:800;white-space:nowrap}
 .pill.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
 .pill.bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.pill.warn{background:color-mix(in srgb,var(--or) 18%,transparent);color:light-dark(#b14a00,#ffa060)}
 .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;min-width:60px}
 .bar i{display:block;height:100%;background:var(--or)}
-.split{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:16px;align-items:stretch}
-.stack{position:relative;min-height:300px}.stack>svg{position:absolute;inset:0;width:100%;height:100%}
-.link{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center;background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px}
-.link .stack{min-height:120px}
+.link{display:grid;grid-template-columns:90px minmax(0,1fr);gap:14px;align-items:center;background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.link .fig{min-height:140px}
 .link p{margin:0;font-size:14px}
-.verdict{font-weight:800;margin-top:6px}
+.verdict{font-weight:800;margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .empty{color:var(--mut);padding:18px 0}
 .pt td{padding:4px}
 .pt input,.pt select{min-height:38px;padding:6px 8px;font-size:14px}
-@media(max-width:520px){.split{grid-template-columns:minmax(0,1fr) 96px}.ly{grid-template-columns:5.5em minmax(0,1.4fr) minmax(0,1fr)}}
+.sync{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+.sync p{margin:0;font-size:14px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--ok)}
+.dot.pend{background:var(--or)}
+.dot.off{background:var(--mut)}
+@media(max-width:520px){.ly{grid-template-columns:5.5em minmax(0,1.4fr) minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
 </style>
 </head>
@@ -94,7 +109,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   <div class="brand">
     <img src="assets/logo-smartco.webp" alt="SmartCo Packaging" width="553" height="140">
     <h1>Calculadora de combinaciones de papel</h1>
-    <div class="units" role="group" aria-label="Unidades de longitud"><button id="u-in" aria-pressed="true">in</button><button id="u-mm" aria-pressed="false">mm</button></div>
+    <div class="tg">
+      <div class="units" role="group" aria-label="Unidades de longitud"><button id="u-in" aria-pressed="true">in</button><button id="u-mm" aria-pressed="false">mm</button></div>
+      <div class="units" role="group" aria-label="Unidades de BCT"><button id="f-lbf" aria-pressed="true">lbf</button><button id="f-kgf" aria-pressed="false">kgf</button></div>
+    </div>
   </div>
   <nav role="tablist" id="tabs">
     <button role="tab" data-t="estiba" aria-selected="true">1 · Estiba</button>
@@ -117,25 +135,41 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       </div>
       <div class="acts" id="sf-pre"></div>
       <label class="chk" style="margin-top:10px"><input type="checkbox" id="e-self">Incluir el peso de la caja inferior (carga = peso × n)</label>
-      <div class="acts" style="margin-top:14px"><button class="b p" id="e-search" style="flex:1">Buscar combinaciones para este BCT →</button></div>
-      <h3>Inverso: con un BCT disponible</h3>
+      <h3>Tarima y camión</h3>
       <div class="row">
-        <div><label for="e-bct">BCT disponible</label><input id="e-bct" type="number" inputmode="decimal" value="450"></div>
-        <div><label for="e-unit">Unidad</label><select id="e-unit"><option value="kgf">kgf</option><option value="lbf">lbf</option></select></div>
+        <div><label for="e-bh" class="uL">Altura de caja</label><input id="e-bh" data-len="boxH" type="number" inputmode="decimal" step="any"></div>
+        <div><label for="e-ph" class="uL">Altura de tarima</label><input id="e-ph" data-len="palH" type="number" inputmode="decimal" step="any"></div>
+        <div><label for="e-th" class="uL">Altura interior camión</label><input id="e-th" data-len="truckH" type="number" inputmode="decimal" step="any"></div>
       </div>
-      <div class="acts"><button class="b" id="e-fromc">Tomar BCT de la combinación</button></div>
+      <label class="chk"><input type="checkbox" id="e-dbl">Doble estiba (dos tarimas, una sobre otra)</label>
+      <div class="row" id="e-dblrow" hidden style="margin-top:8px">
+        <div><label for="e-pw">Peso tarima (kg)</label><input id="e-pw" type="number" inputmode="decimal" value="20" step="1"></div>
+        <div><label for="e-cpl">Cajas por cama</label><input id="e-cpl" type="number" inputmode="numeric" value="8" min="1" step="1"></div>
+      </div>
+      <div class="acts" style="margin-top:14px"><button class="b p" id="e-search" style="flex:1">Buscar combinaciones para este BCT →</button></div>
     </div>
     <div class="card">
-      <div class="split">
-        <div>
-          <label>BCT requerido</label>
-          <div class="big" id="e-req">–</div>
-          <div class="kpis" id="e-kpis"></div>
-          <div id="e-inv"></div>
-        </div>
-        <div class="stack"><svg id="stacksvg" role="img" aria-label="Estiba de cajas"></svg></div>
-      </div>
+      <label>BCT requerido</label>
+      <div class="big" id="e-req">–</div>
+      <div class="kpis" id="e-kpis"></div>
+      <div class="verdict" id="e-hv"></div>
+      <div class="fig tall"><svg id="stacksvg" role="img" aria-label="Tarimas dentro del camión"></svg></div>
       <div class="formula" id="e-form"></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h2>Inverso: con un BCT disponible</h2>
+      <div class="row">
+        <div><label for="e-bct" class="uF">BCT disponible</label><input id="e-bct" data-force="avail" type="number" inputmode="decimal" step="any"></div>
+      </div>
+      <div class="acts"><button class="b" id="e-fromc">Tomar BCT de la combinación</button></div>
+      <div id="e-inv"></div>
+    </div>
+    <div class="card">
+      <h2>Altura de tarima: actual vs máxima</h2>
+      <div class="fig tall"><svg id="invsvg" role="img" aria-label="Comparación de altura de tarima"></svg></div>
+      <p class="note" id="e-invnote"></p>
     </div>
   </div>
 </section>
@@ -145,10 +179,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   <div class="grid wide">
     <div class="card">
       <h2>Combinaciones para un BCT</h2>
-      <div class="link" id="s-link" hidden><div class="stack"><svg id="s-stack" role="img" aria-label="Estiba de origen"></svg></div><div><p id="s-linktxt"></p><div class="acts"><button class="b s" id="s-unlink">Desvincular</button><button class="b s" id="s-goest">Editar estiba</button></div></div></div>
+      <div class="link" id="s-link" hidden><div class="fig"><svg id="s-stack" role="img" aria-label="Estiba de origen"></svg></div><div><p id="s-linktxt"></p><div class="acts"><button class="b s" id="s-unlink">Desvincular</button><button class="b s" id="s-goest">Editar estiba</button></div></div></div>
       <div class="row">
-        <div><label for="s-bct">BCT objetivo</label><input id="s-bct" type="number" inputmode="decimal" value="300"></div>
-        <div><label for="s-unit">Unidad</label><select id="s-unit"><option value="kgf">kgf</option><option value="lbf">lbf</option></select></div>
+        <div><label for="s-bct" class="uF">BCT objetivo</label><input id="s-bct" data-force="tgt" type="number" inputmode="decimal" step="any"></div>
       </div>
       <div class="row">
         <div><label for="s-min">Superar en al menos (%)</label><input id="s-min" type="number" inputmode="decimal" value="0"></div>
@@ -156,7 +189,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       </div>
       <div class="row">
         <div><label for="s-flute">Flauta</label><select id="s-flute"></select></div>
-        <div><label for="s-Z" class="uZ">Perímetro</label><input id="s-Z" data-z type="number" inputmode="decimal" step="any"></div>
+        <div><label for="s-Z" class="uZ">Perímetro</label><input id="s-Z" data-len="Z" type="number" inputmode="decimal" step="any"></div>
       </div>
       <h3>Papeles permitidos</h3>
       <div id="s-grades"></div>
@@ -171,7 +204,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
     <div class="card">
       <h2 id="s-title">Resultados</h2>
-      <p class="note" id="s-sum" style="margin:0 0 10px"></p>
+      <p class="note" id="s-sum" style="margin:0 0 10px">Indica el BCT objetivo y presiona Buscar.</p>
       <div class="scroll"><table id="s-tab"></table></div>
     </div>
   </div>
@@ -184,7 +217,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <h2>Combinación</h2>
       <div class="row">
         <div><label for="c-flute">Flauta</label><select id="c-flute"></select></div>
-        <div><label for="c-Z" class="uZ">Perímetro</label><input id="c-Z" data-z type="number" inputmode="decimal" step="any"></div>
+        <div><label for="c-Z" class="uZ">Perímetro</label><input id="c-Z" data-len="Z" type="number" inputmode="decimal" step="any"></div>
       </div>
       <h3>Papeles (exterior → interior)</h3>
       <div class="layers" id="c-layers"></div>
@@ -210,17 +243,21 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   <div class="card">
     <h2>Comparación de combinaciones</h2>
     <div class="row" style="max-width:520px">
-      <div><label for="k-Z" class="uZ">Perímetro</label><input id="k-Z" data-z type="number" inputmode="decimal" step="any"></div>
-      <div><label for="k-req">BCT requerido (kgf)</label><input id="k-req" type="number" value="0"></div>
+      <div><label for="k-Z" class="uZ">Perímetro</label><input id="k-Z" data-len="Z" type="number" inputmode="decimal" step="any"></div>
+      <div><label for="k-req" class="uF">BCT requerido</label><input id="k-req" data-force="kreq" type="number" inputmode="decimal" step="any"></div>
     </div>
-    <p class="note" style="margin-top:0">Todas se evalúan con el mismo perímetro. BCT requerido 0 = sin referencia.</p>
-    <div class="scroll"><table id="k-tab"></table></div>
+    <p class="note" style="margin-top:0">Todas se evalúan con el mismo perímetro. BCT requerido vacío o 0 = sin referencia.</p>
+    <div class="scroll"><table class="cmp" id="k-tab"></table></div>
     <div class="acts"><button class="b" id="k-clear">Vaciar comparación</button></div>
   </div>
 </section>
 
 <!-- PARÁMETROS -->
 <section class="tab" id="t-param">
+  <div class="sync">
+    <p><span class="dot off" id="sp-dot"></span><span id="sp-status"></span></p>
+    <div class="acts" style="margin:0"><button class="b" id="sp-pull">Actualizar desde SharePoint</button><button class="b p" id="sp-push">Sincronizar cambios</button></div>
+  </div>
   <div class="card" style="margin-bottom:20px">
     <h2>Papeles y orígenes</h2>
     <div class="scroll"><table class="pt" id="p-gr"></table></div>
@@ -234,7 +271,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <div><label for="p-k">Constante McKee</label><input id="p-k" type="number" step="0.01"></div>
     </div>
     <div class="acts"><button class="b" id="p-reset">Restaurar valores de fábrica</button></div>
-    <p class="note">BCT = k · ECT · √(calibre · perímetro), con ECT en lb/in, calibre y perímetro en pulgadas, BCT en lbf. Los cambios se guardan en este navegador.</p>
+    <p class="note">BCT = k · ECT · √(calibre · perímetro), con ECT en lb/in, calibre y perímetro en pulgadas, BCT en lbf. Los cambios se aplican a los cálculos de inmediato y se comparten con todos al sincronizar.</p>
   </div>
 </section>
 </main>
@@ -250,11 +287,20 @@ const DEF={k:5.87,
  flutes:{B:{tu:1.32,cal:.125},C:{tu:1.43,cal:.16},E:{tu:1.26,cal:.0625},BC:{cal:.285},EB:{cal:.185}}};
 const $=id=>document.getElementById(id);
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
-let P=store("pc-params2");if(!P||!P.grades)P=JSON.parse(JSON.stringify(DEF));
+const clone=o=>JSON.parse(JSON.stringify(o));
+/* Data source. In SharePoint (SPFx) this adapter reads/writes the lists
+   "CalcPapeles" (Title, Origen, Uso, Blanco, RCT, Pesos, Clave) and
+   "CalcParametros" (Title = clave, Valor). Here (prueba) it keeps a copy in this browser. */
+const DS={online:false,
+  async load(){return store("pc-sp")||clone(DEF)},
+  async save(p){store("pc-sp",p);return true}};
+let P=store("pc-params3"),shared=null;
 let comp=store("pc-comp")||[];
 let U=store("pc-unit")||"in";
-let Zin=store("pc-z")||55;
-const save=()=>{store("pc-params2",P);store("pc-comp",comp);store("pc-unit",U);store("pc-z",Zin)};
+let BU=store("pc-bu")||"lbf";
+const LEN=Object.assign({Z:55,boxH:10,palH:5.5,truckH:108},store("pc-len")||{});
+const FRC=Object.assign({avail:1000,tgt:660,kreq:0},store("pc-frc")||{}); // lbf
+const save=()=>{store("pc-params3",P);store("pc-comp",comp);store("pc-unit",U);store("pc-len",LEN);store("pc-frc",FRC)};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const f=(x,d=0)=>isFinite(x)?x.toLocaleString("es-MX",{minimumFractionDigits:d,maximumFractionDigits:d}):"–";
 const gname=g=>P.grades[g]?P.grades[g].n+(P.grades[g].o?" · "+P.grades[g].o:""):"(papel eliminado)";
@@ -265,79 +311,137 @@ const struct=fl=>fl.length==1?[["l"],["m",fl],["l"]]:[["l"],["m",fl[0]],["l"],["
 const posName=(fl,i)=>fl.length==1?["Liner ext.","Medium","Liner int."][i]:["Liner ext.","Medium "+fl[0],"Liner central","Medium B","Liner int."][i];
 const lbOf=w=>w>100?w/LB:w;
 // Units
-const lenTxt=(inch,d)=>U=="in"?f(inch,d==null?2:d)+" in":f(inch*25.4,d==null?0:Math.max(0,d-2))+" mm";
-const zShow=()=>U=="in"?+Zin.toFixed(3):+(Zin*25.4).toFixed(1);
-function syncZ(except){document.querySelectorAll("[data-z]").forEach(el=>{if(el!==except)el.value=zShow()});document.querySelectorAll(".uZ").forEach(l=>l.textContent="Perímetro ("+U+")")}
-function setU(u){U=u;$("u-in").setAttribute("aria-pressed",u=="in");$("u-mm").setAttribute("aria-pressed",u=="mm");save();syncZ();refresh()}
+const lenTxt=(inch,d)=>U=="in"?f(inch,d==null?1:d)+" in":f(inch*25.4,d==null?0:Math.max(0,d-2))+" mm";
+const bTxt=(lbf,d=0)=>BU=="lbf"?f(lbf,d)+" lbf":f(lbf*KG,d)+" kgf";
+const bNum=lbf=>BU=="lbf"?lbf:lbf*KG;
+const bBig=lbf=>`${f(bNum(lbf))}<small>${BU}</small>`;
+function syncInputs(except){
+  document.querySelectorAll("[data-len]").forEach(el=>{if(el!==except){const v=LEN[el.dataset.len];el.value=U=="in"?+v.toFixed(3):+(v*25.4).toFixed(1)}});
+  document.querySelectorAll("[data-force]").forEach(el=>{if(el!==except){const v=FRC[el.dataset.force];el.value=v?Math.round(bNum(v)):""}});
+  document.querySelectorAll(".uZ").forEach(l=>l.textContent="Perímetro ("+U+")");
+  document.querySelectorAll(".uL").forEach(l=>l.textContent=l.textContent.replace(/ \((in|mm)\)$/,"")+" ("+U+")");
+  document.querySelectorAll(".uF").forEach(l=>l.textContent=l.textContent.replace(/ \((lbf|kgf)\)$/,"")+" ("+BU+")");
+}
+function setU(u){U=u;$("u-in").setAttribute("aria-pressed",u=="in");$("u-mm").setAttribute("aria-pressed",u=="mm");save();syncInputs();refresh()}
+function setBU(u,user){BU=u;if(user)store("pc-bu",u);$("f-lbf").setAttribute("aria-pressed",u=="lbf");$("f-kgf").setAttribute("aria-pressed",u=="kgf");syncInputs();refresh()}
 $("u-in").onclick=()=>setU("in");$("u-mm").onclick=()=>setU("mm");
-document.querySelectorAll("[data-z]").forEach(el=>el.oninput=()=>{const v=+el.value;if(v>0){Zin=U=="in"?v:v/25.4;save();syncZ(el);refresh()}});
+$("f-lbf").onclick=()=>setBU("lbf",1);$("f-kgf").onclick=()=>setBU("kgf",1);
+document.querySelectorAll("[data-len]").forEach(el=>el.addEventListener("input",()=>{const v=+el.value;if(v>0){LEN[el.dataset.len]=U=="in"?v:v/25.4;save();syncInputs(el);refresh()}}));
+document.querySelectorAll("[data-force]").forEach(el=>el.addEventListener("input",()=>{const v=+el.value||0;FRC[el.dataset.force]=BU=="lbf"?v:v/KG;save();syncInputs(el);if(el.id=="s-bct"){linked=false;$("s-link").hidden=true}refresh()}));
 // Engine
 function board(fl,layers){const st=struct(fl);let e=0,gsm=0;
   layers.forEach((L,i)=>{const G=P.grades[L.g]||{rct:0},w=lbOf(+L.w),tu=st[i][0]=="m"?P.flutes[st[i][1]].tu:1;e+=w*G.rct*tu;gsm+=w*LB*tu});
   return{ect:e/6,gsm,cal:P.flutes[fl].cal}}
 const bctLbf=(ect,cal,Z)=>P.k*ect*Math.sqrt(cal*Z);
 const ectFor=(b,cal,Z)=>b/(P.k*Math.sqrt(cal*Z));
-const toKg=(v,u)=>u=="lbf"?v*KG:v;
 const label=layers=>layers.map(L=>esc(gname(L.g))+" "+(+L.w)).join(" / ");
 // Tabs
 let tab="estiba";
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>show(b.dataset.t));
 function show(t){tab=t;document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t==t));document.querySelectorAll(".tab").forEach(s=>s.classList.toggle("on",s.id=="t-"+t));refresh()}
-function refresh(){if(tab=="estiba")calcE();if(tab=="buscar")renderLink();if(tab=="calc")calcC();if(tab=="comp")renderComp();if(tab=="param")renderParams()}
+function refresh(){calcE();if(tab=="buscar"){renderLink();if(results.length)renderRes()}if(tab=="calc")calcC();if(tab=="comp")renderComp();if(tab=="param")renderParams()}
 ["c-flute","s-flute"].forEach(id=>$(id).innerHTML=FL.map(x=>`<option${x=="C"?" selected":""}>${x}</option>`).join(""));
 // Stacking
 $("sf-pre").innerHTML=[5,6,9,10].map(v=>`<button class="b s" data-v="${v}">FS ${v}</button>`).join("");
 $("sf-pre").onclick=e=>{if(e.target.dataset.v){$("e-sf").value=e.target.dataset.v;linked=true;calcE()}};
-let linked=false,req=0,stackInfo=null;
-["e-w","e-n","e-sf","e-self"].forEach(id=>$(id).addEventListener("input",()=>{linked=true;calcE()}));
-["e-bct","e-unit"].forEach(id=>$(id).oninput=calcE);
-$("e-fromc").onclick=()=>{calcC();$("e-bct").value=Math.round(lastC.B*KG);$("e-unit").value="kgf";calcE()};
+let linked=false,S=null;
+["e-w","e-n","e-sf","e-self","e-dbl","e-pw","e-cpl","e-bh","e-ph","e-th"].forEach(id=>$(id).addEventListener("input",()=>{linked=true;calcE()}));
+$("e-fromc").onclick=()=>{calcC();FRC.avail=lastC.B;save();syncInputs();calcE()};
+function stackModel(n){ // load on bottom box (kg) for n boxes high
+  const s=S;const k=s.self?n:n-1;let load=s.w*k;
+  if(s.dbl)load+=n*s.w+s.pw/s.cpl;
+  return load}
 function calcE(){
-  const w=+$("e-w").value,n=Math.max(1,Math.round(+$("e-n").value)),sf=+$("e-sf").value,self=$("e-self").checked;
-  const k=self?n:n-1,load=w*k;req=load*sf;stackInfo={w,n,sf,self,k,req};
-  $("e-req").innerHTML=`${f(req)}<small>kgf</small>`;
-  $("e-kpis").innerHTML=[["Carga caja inferior",f(load,1)+" kgf"],["En lbf",f(req/KG)+" lbf"],["En N",f(req*9.80665)+" N"]].map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b></div>`).join("");
-  const av=toKg(+$("e-bct").value,$("e-unit").value);
-  const nMax=Math.floor(av/(sf*w))+(self?0:1),ok=av>=req;
-  $("e-inv").innerHTML=`<h3>Con ${f(av)} kgf disponibles</h3><div class="kpis"><div class="kpi"><span>Máx. cajas de alto (FS ${f(sf,1)})</span><b>${f(Math.max(nMax,0))}</b></div><div class="kpi"><span>Máx. peso por caja (${n} de alto)</span><b>${k>0?f(av/(sf*k),1)+" kg":"–"}</b></div><div class="kpi"><span>FS efectivo</span><b>${load>0?f(av/load,2):"–"}</b></div></div><div class="verdict"><span class="pill ${ok?"ok":"bad"}">${ok?"Cumple":"No cumple"}</span> ${ok?"+":""}${f((av/req-1)*100,1)}% vs requerido</div>`;
-  $("e-form").textContent=`BCT req. = ${f(w,2)} kg × ${k} cajas${self?" (incl. inferior)":" encima"} × FS ${f(sf,1)} = ${f(req,1)} kgf`;
-  drawStack($("stacksvg"),n,12,true);
+  const w=+$("e-w").value||0,n=Math.max(1,Math.round(+$("e-n").value||1)),sf=+$("e-sf").value||0,self=$("e-self").checked,dbl=$("e-dbl").checked;
+  const pw=+$("e-pw").value||0,cpl=Math.max(1,+$("e-cpl").value||1);
+  $("e-dblrow").hidden=!dbl;
+  S={w,n,sf,self,dbl,pw,cpl};
+  const load=stackModel(n),reqKg=load*sf;S.req=reqKg/KG;S.load=load;
+  const palH=LEN.palH+n*LEN.boxH,tot=palH*(dbl?2:1),fits=tot<=LEN.truckH+1e-9;
+  const nH=Math.floor(((dbl?LEN.truckH/2:LEN.truckH)-LEN.palH)/LEN.boxH);
+  S.palH=palH;S.tot=tot;S.nH=nH;
+  $("e-req").innerHTML=bBig(S.req);
+  $("e-kpis").innerHTML=[["Carga caja inferior",bTxt(load/KG)],["En N",f(reqKg*9.80665)+" N"],["Altura tarima",lenTxt(palH)],[dbl?"Altura doble estiba":"Altura total",lenTxt(tot)]].map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b></div>`).join("");
+  $("e-hv").innerHTML=`<span class="pill ${fits?"ok":"bad"}">${fits?"Cabe en el camión":"Excede la altura del camión"}</span> ${fits?"Holgura "+lenTxt(LEN.truckH-tot):"Sobra "+lenTxt(tot-LEN.truckH)}; máx. ${f(Math.max(nH,0))} cajas de alto por altura${dbl?" (por tarima)":""}.`;
+  const kTxt=(self?n:n-1)+" cajas"+(self?" (incl. inferior)":" encima");
+  $("e-form").textContent=dbl?`Carga = ${f(w,2)} kg × ${kTxt} + tarima superior (${n} × ${f(w,2)} kg + ${f(pw)} kg / ${cpl} cajas por cama) = ${f(load,1)} kg · BCT req. = ${f(load,1)} × FS ${f(sf,1)} = ${f(reqKg,1)} kgf = ${f(S.req)} lbf`
+    :`BCT req. = ${f(w,2)} kg × ${kTxt} × FS ${f(sf,1)} = ${f(reqKg,1)} kgf = ${f(S.req)} lbf`;
+  drawTruck($("stacksvg"),[{n,lab:"Actual"}]);
+  calcInv();
 }
-function drawStack(s,n,maxShow,txt){
-  const W=s.clientWidth,H=s.clientHeight;if(!W)return;
-  const sh=Math.min(n,maxShow),gap=Math.max(1,H/150),top=txt&&n>sh?22:4,bh=Math.min(44,(H-top-14)/sh-gap),bw=Math.min(W-12,120),x=(W-bw)/2;let o="";
-  for(let i=0;i<sh;i++){const y=H-12-(i+1)*(bh+gap),bot=i==0;o+=`<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="${bot?"var(--or)":"var(--kraft)"}" stroke="var(--ink)" stroke-opacity=".3"/>`+(bh>10?`<line x1="${x+bw*.15}" x2="${x+bw*.85}" y1="${y+bh*.3}" y2="${y+bh*.3}" stroke="${bot?"#fff":"var(--kraft2)"}" stroke-width="2.5" stroke-linecap="round"/>`:"")}
-  o+=`<rect x="${x-6}" y="${H-12}" width="${bw+12}" height="8" fill="var(--mut)"/>`;
-  if(txt&&n>sh)o+=`<text x="${W/2}" y="14" text-anchor="middle" font-size="13" fill="var(--mut)">${n} de alto</text>`;
-  s.innerHTML=o;
+function calcInv(){
+  const s=S,av=FRC.avail*KG,maxLoad=s.sf>0?av/s.sf:0;
+  let nB; // max boxes high by BCT
+  if(s.dbl){const c=s.pw/s.cpl;nB=Math.floor((maxLoad-c+(s.self?0:s.w))/(2*s.w))}
+  else nB=Math.floor(maxLoad/s.w)+(s.self?0:1);
+  nB=Math.max(0,nB);const nMax=Math.max(0,Math.min(nB,s.nH)),lim=nB<=s.nH?"BCT":"altura del camión";
+  const k=s.self?s.n:s.n-1,extra=s.dbl?s.pw/s.cpl:0,mult=k+(s.dbl?s.n:0);
+  const wMax=mult>0?(maxLoad-extra)/mult:Infinity,sfEff=s.load>0?av/s.load:Infinity,ok=av>=s.req*KG;
+  $("e-inv").innerHTML=`<div class="kpis"><div class="kpi"><span>Máx. cajas de alto</span><b>${f(nMax)}</b></div><div class="kpi"><span>Por BCT / por altura</span><b>${f(nB)} / ${f(Math.max(s.nH,0))}</b></div><div class="kpi"><span>Máx. peso por caja (${s.n} de alto)</span><b>${isFinite(wMax)?f(Math.max(wMax,0),1)+" kg":"–"}</b></div><div class="kpi"><span>FS efectivo</span><b>${isFinite(sfEff)?f(sfEff,2):"–"}</b></div></div><div class="verdict"><span class="pill ${ok?"ok":"bad"}">${ok?"Cumple":"No cumple"}</span> ${ok?"+":""}${f((av/(s.req*KG)-1)*100,1)}% vs requerido (${bTxt(s.req)})</div>`;
+  drawTruck($("invsvg"),[{n:s.n,lab:"Actual"},{n:nMax,lab:"Máximo"}]);
+  const dH=(nMax-s.n)*LEN.boxH;
+  $("e-invnote").textContent=`Con ${bTxt(FRC.avail)} y FS ${f(s.sf,1)} caben ${f(nMax)} cajas de alto (limita: ${lim}). Diferencia de altura de tarima: ${dH>=0?"+":"−"}${lenTxt(Math.abs(dH))}${s.dbl?" por tarima, "+(dH>=0?"+":"−")+lenTxt(Math.abs(dH*2))+" en la doble estiba":""}.`;
 }
-const roS=new ResizeObserver(()=>{if(tab=="estiba")calcE();if(tab=="buscar")renderLink()});roS.observe($("stacksvg").parentNode);roS.observe($("s-stack").parentNode);
+function drawTruck(svg,cols){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!S)return;
+  const s=S,top=26,bot=26,left=58,maxH=Math.max(LEN.truckH,...cols.map(c=>(LEN.palH+c.n*LEN.boxH)*(s.dbl?2:1)))*1.04;
+  const sc=(H-top-bot)/maxH,floor=H-bot,cw=(W-left-10)/cols.length,lab=W<520?48:64,bw=Math.min(cw-lab-(cols.length>1&&W>=520?40:0)-8,140);
+  let o=`<rect x="${left-8}" y="${floor-LEN.truckH*sc}" width="${W-left}" height="${LEN.truckH*sc}" fill="none" stroke="var(--mut)" stroke-dasharray="6 5"/>`;
+  o+=`<line x1="${left-8}" x2="${W-2}" y1="${floor}" y2="${floor}" stroke="var(--ink)" stroke-width="2"/>`;
+  o+=dimV(left-30,floor,floor-LEN.truckH*sc,"Camión "+lenTxt(LEN.truckH),"m");
+  const pH=n=>(LEN.palH+n*LEN.boxH);
+  cols.forEach((c,ci)=>{
+    const x=left+cw*ci+Math.max(6,(cw-bw-lab)/2);let y=floor;
+    for(let p=0;p<(s.dbl?2:1);p++){
+      const ph=LEN.palH*sc;o+=`<rect x="${x-4}" y="${y-ph}" width="${bw+8}" height="${ph}" fill="var(--wood)"/>`;y-=ph;
+      const bh=LEN.boxH*sc;
+      for(let i=0;i<c.n;i++){const yy=y-(i+1)*bh,bottom=p==0&&i==0;o+=`<rect x="${x}" y="${yy}" width="${bw}" height="${bh}" fill="${bottom?"var(--or)":"var(--kraft)"}" stroke="var(--ink)" stroke-opacity=".35" stroke-width="${bh>4?1:.4}"/>`}
+      y-=c.n*bh;
+    }
+    const over=(floor-y)>LEN.truckH*sc+.5;
+    o+=dimV(x+bw+12,floor,floor-pH(c.n)*sc,lenTxt(pH(c.n),W<520?0:1),"");
+    if(s.dbl)o+=dimV(x+bw+12,floor-pH(c.n)*sc,y,"","");
+    o+=`<text x="${x+bw/2}" y="${floor+18}" text-anchor="middle">${esc(c.lab)}: ${c.n} de alto</text>`;
+    if(over)o+=`<text x="${x+bw/2}" y="${Math.max(14,y-6)}" text-anchor="middle" style="fill:var(--bad)">Excede</text>`;
+  });
+  if(cols.length==2){const d=(cols[1].n-cols[0].n)*LEN.boxH,y1=floor-pH(cols[0].n)*sc,y2=floor-pH(cols[1].n)*sc;
+    o+=`<line x1="${left}" x2="${W-4}" y1="${y1}" y2="${y1}" stroke="var(--or)" stroke-dasharray="3 3"/><line x1="${left+cw}" x2="${W-4}" y1="${y2}" y2="${y2}" stroke="var(--or)" stroke-dasharray="3 3"/>`;
+    if(Math.abs(y1-y2)>2&&W>=520)o+=dimV(W-16,y1,y2,"Δ "+(d>=0?"+":"−")+lenTxt(Math.abs(d)),"end")}
+  svg.innerHTML=o;
+}
+function dimV(x,y1,y2,t,mode){
+  const a=`<line x1="${x}" x2="${x}" y1="${y1}" y2="${y2}" stroke="var(--ink)" stroke-width="1.2"/><line x1="${x-5}" x2="${x+5}" y1="${y1}" y2="${y1}" stroke="var(--ink)"/><line x1="${x-5}" x2="${x+5}" y1="${y2}" y2="${y2}" stroke="var(--ink)"/>`;
+  if(!t)return a;const ym=(y1+y2)/2;
+  return a+(mode=="m"?`<text x="${x}" y="${ym}" text-anchor="middle" transform="rotate(-90 ${x} ${ym})" dy="-8" class="m">${t}</text>`:`<text x="${mode=="end"?x-8:x+8}" y="${ym+4}" text-anchor="${mode=="end"?"end":"start"}">${t}</text>`)}
+const roS=new ResizeObserver(()=>{calcE();if(tab=="buscar")renderLink()});
+roS.observe($("stacksvg").parentNode);roS.observe($("invsvg").parentNode);roS.observe($("s-stack").parentNode);
 $("e-search").onclick=()=>{linked=true;show("buscar");search()};
 // Search
 function renderLink(){
-  if(linked&&stackInfo){$("s-bct").value=Math.round(stackInfo.req);$("s-unit").value="kgf"}
-  $("s-link").hidden=!(linked&&stackInfo);
-  if(linked&&stackInfo){const s=stackInfo;$("s-linktxt").innerHTML=`<b>Desde la estiba:</b> ${f(s.w,1)} kg × ${s.k} cajas${s.self?" (incl. inferior)":" encima"} × FS ${f(s.sf,1)} = <b>${f(s.req)} kgf</b>`;drawStack($("s-stack"),s.n,s.n,false)}
+  if(linked&&S){FRC.tgt=S.req;save();syncInputs()}
+  $("s-link").hidden=!(linked&&S);
+  if(linked&&S){$("s-linktxt").innerHTML=`<b>Desde la estiba${S.dbl?" (doble)":""}:</b> ${f(S.w,1)} kg × ${S.n} de alto × FS ${f(S.sf,1)} = <b>${bTxt(S.req)}</b>`;drawMini($("s-stack"))}
 }
+function drawMini(svg){const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;const s=S,tot=(LEN.palH+s.n*LEN.boxH)*(s.dbl?2:1),sc=(H-8)/tot,bw=Math.min(W-10,70),x=(W-bw)/2;let y=H-4,o="";
+  for(let p=0;p<(s.dbl?2:1);p++){o+=`<rect x="${x-3}" y="${y-LEN.palH*sc}" width="${bw+6}" height="${LEN.palH*sc}" fill="var(--wood)"/>`;y-=LEN.palH*sc;for(let i=0;i<s.n;i++)o+=`<rect x="${x}" y="${y-(i+1)*LEN.boxH*sc}" width="${bw}" height="${LEN.boxH*sc}" fill="${p==0&&i==0?"var(--or)":"var(--kraft)"}" stroke="var(--ink)" stroke-opacity=".3" stroke-width=".6"/>`;y-=s.n*LEN.boxH*sc}
+  svg.innerHTML=o}
 $("s-unlink").onclick=()=>{linked=false;renderLink()};
 $("s-goest").onclick=()=>show("estiba");
-["s-bct","s-unit"].forEach(id=>$(id).addEventListener("input",()=>{linked=false;$("s-link").hidden=true}));
-function renderSG(){$("s-grades").innerHTML=Object.keys(P.grades).filter(g=>!P.grades[g].wh).map(g=>`<label class="chk"><input type="checkbox" id="sg-${g}" checked>${esc(gname(g))}</label>`).join("")}
-let results=[],lastTgt=0;
+function renderSG(){const prev={};document.querySelectorAll("#s-grades input").forEach(i=>prev[i.id]=i.checked);
+  $("s-grades").innerHTML=Object.keys(P.grades).filter(g=>!P.grades[g].wh).map(g=>`<label class="chk"><input type="checkbox" id="sg-${g}"${prev["sg-"+g]===false?"":" checked"}>${esc(gname(g))}</label>`).join("")}
+let results=[],lastQ=null;
 function search(){
-  const fl=$("s-flute").value,st=struct(fl),Z=Zin,cal=P.flutes[fl].cal;
-  const tgt=toKg(+$("s-bct").value,$("s-unit").value)/KG;lastTgt=tgt;
-  const minP=+$("s-min").value||0,lo=tgt*(1+minP/100),mx=$("s-max").value===""?Infinity:tgt*(1+(+$("s-max").value)/100);
+  const fl=$("s-flute").value,st=struct(fl),Z=LEN.Z,cal=P.flutes[fl].cal,tgt=FRC.tgt;
+  const minP=+$("s-min").value||0,maxS=$("s-max").value,lo=tgt*(1+minP/100),mx=maxS===""?Infinity:tgt*(1+(+maxS)/100);
   const eLo=ectFor(lo,cal,Z),eHi=ectFor(mx,cal,Z),white=$("s-white").checked,mbl=$("s-mbl").checked;
   const on=g=>$("sg-"+g)&&$("sg-"+g).checked;
   const opts=(med,outer)=>{const r=[];Object.keys(P.grades).forEach(g=>{const G=P.grades[g];let use;
-      if(med)use=isM(g)&&!G.wh&&on(g);
-      else if(outer&&white)use=!!G.wh;
-      else use=!G.wh&&on(g)&&(isL(g)||(mbl&&isM(g)));
+      if(med)use=isM(g)&&!G.wh&&on(g);else if(outer&&white)use=!!G.wh;else use=!G.wh&&on(g)&&(isL(g)||(mbl&&isM(g)));
       if(use)wts(g).forEach(w=>r.push({g,w}))});return r};
   const lists=st.map((x,i)=>opts(x[0]=="m",i==0));
-  $("s-title").textContent=`Combinaciones ≥ ${f(lo*KG)} kgf · flauta ${fl}`;
-  if(lists.some(l=>!l.length)){results=[];renderRes(0,"Falta al menos un papel permitido para alguna posición.");return}
+  lastQ={fl,tgt,lo,mx,minP,maxS,eLo,eHi,Z};
+  if(!(tgt>0)){results=[];renderRes("Indica un BCT objetivo mayor a 0.");return}
+  if(lists.some(l=>!l.length)){results=[];renderRes("Falta al menos un papel permitido para alguna posición.");return}
   const contrib=lists.map((l,i)=>l.map(o=>{const tu=st[i][0]=="m"?P.flutes[st[i][1]].tu:1;return{...o,e:o.w*P.grades[o.g].rct*tu/6,gsm:o.w*LB*tu}}));
   const maxFrom=contrib.map((_,i)=>contrib.slice(i).reduce((a,l)=>a+Math.max(...l.map(o=>o.e)),0));maxFrom.push(0);
   const sym=$("s-sym").checked,cap=$("s-cap").checked,out=[];
@@ -351,19 +455,20 @@ function search(){
   rec(0,[],0);
   out.forEach(r=>r.B=bctLbf(r.ect,cal,Z));
   out.sort($("s-sort").value=="gsm"?(a,b)=>a.gsm-b.gsm||a.B-b.B:(a,b)=>a.B-b.B||a.gsm-b.gsm);
-  results=out.slice(0,150).map(r=>({...r,fl}));
-  $("s-sum").textContent=`${f(out.length)} combinaciones cumplen; se muestran ${results.length}. Objetivo ${f(tgt*KG)} kgf (${f(tgt)} lbf), rango +${f(minP)}% a ${isFinite(mx)?"+"+f(+$("s-max").value)+"%":"sin límite"}, ECT ${f(eLo,1)}–${isFinite(eHi)?f(eHi,1):"∞"} lb/in, perímetro ${lenTxt(Z)}.`;
-  renderRes(out.length);
+  lastQ.count=out.length;results=out.slice(0,150).map(r=>({...r,fl}));
+  renderRes();
 }
-function renderRes(count,err){
-  if(err)$("s-sum").textContent=err;
+function renderRes(err){
+  const q=lastQ;if(!q)return;
+  $("s-title").textContent=`Combinaciones ≥ ${bTxt(q.lo)} · flauta ${q.fl}`;
+  $("s-sum").textContent=err||`${f(q.count)} combinaciones cumplen; se muestran ${results.length}. Objetivo ${bTxt(q.tgt)}, rango +${f(q.minP)}% a ${isFinite(q.mx)?"+"+f(+q.maxS)+"%":"sin límite"}, ECT ${f(q.eLo,1)}–${isFinite(q.eHi)?f(q.eHi,1):"∞"} lb/in, perímetro ${lenTxt(q.Z)}.`;
   if(!results.length){$("s-tab").innerHTML=`<tr><td class="empty">${err?"":"Ninguna combinación del catálogo cae en el rango. Amplía el % máximo o permite más papeles."}</td></tr>`;return}
   const mxB=Math.max(...results.map(r=>r.B));
-  $("s-tab").innerHTML=`<thead><tr><th>Combinación (lb/MSF)</th><th class="n">ECT</th><th class="n">BCT kgf</th><th class="n">vs obj.</th><th>BCT</th><th class="n">g/m²</th><th></th></tr></thead><tbody>`+
-   results.map((r,i)=>`<tr><td>${label(r.layers)}</td><td class="n">${f(r.ect,1)}</td><td class="n">${f(r.B*KG)}</td><td class="n">+${f((r.B/lastTgt-1)*100,1)}%</td><td><div class="bar"><i style="width:${r.B/mxB*100}%"></i></div></td><td class="n">${f(r.gsm)}</td><td class="n"><button class="b s" data-a="cmp" data-i="${i}">Comparar</button> <button class="b s" data-a="load" data-i="${i}">Abrir</button></td></tr>`).join("")+"</tbody>";
+  $("s-tab").innerHTML=`<thead><tr><th>Combinación (lb/MSF)</th><th class="n">ECT</th><th class="n">BCT ${BU}</th><th class="n">vs obj.</th><th>BCT</th><th class="n">g/m²</th><th></th></tr></thead><tbody>`+
+   results.map((r,i)=>`<tr><td>${label(r.layers)}</td><td class="n">${f(r.ect,1)}</td><td class="n">${f(bNum(r.B))}</td><td class="n">+${f((r.B/q.tgt-1)*100,1)}%</td><td><div class="bar"><i style="width:${r.B/mxB*100}%"></i></div></td><td class="n">${f(r.gsm)}</td><td class="n"><button class="b s" data-a="cmp" data-i="${i}">Comparar</button> <button class="b s" data-a="load" data-i="${i}">Abrir</button></td></tr>`).join("")+"</tbody>";
 }
 $("s-tab").onclick=e=>{const b=e.target.closest("button");if(!b)return;const r=results[+b.dataset.i];
-  if(b.dataset.a=="cmp"){comp.push({fl:r.fl,layers:r.layers.map(x=>({...x}))});if(linked)$("k-req").value=Math.round(req);save();updN();b.textContent="✓"}
+  if(b.dataset.a=="cmp"){comp.push({fl:r.fl,layers:r.layers.map(x=>({...x}))});FRC.kreq=lastQ.tgt;save();syncInputs();updN();b.textContent="✓"}
   else{cur={fl:r.fl,layers:r.layers.map(x=>({...x}))};$("c-flute").value=r.fl;show("calc");renderLayers()}};
 $("s-go").onclick=search;
 // Calculator
@@ -383,9 +488,9 @@ function renderLayers(){
 $("c-flute").onchange=e=>{cur.fl=e.target.value;renderLayers()};
 let lastC={B:0};
 function calcC(){
-  const b=board(cur.fl,cur.layers),Z=Zin,B=bctLbf(b.ect,b.cal,Z);lastC={...b,B};store("pc-cur",cur);
-  $("r-bct").innerHTML=`${f(B*KG)}<small>kgf</small>`;
-  $("r-kpis").innerHTML=[["ECT",f(b.ect,1)+" lb/in"],["ECT (kN/m)",f(b.ect*.17513,2)],["BCT",f(B)+" lbf"],["Perímetro",lenTxt(Z)],["Calibre",lenTxt(b.cal,3)],["Gramaje",f(b.gsm)+" g/m²"]].map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b></div>`).join("");
+  const b=board(cur.fl,cur.layers),Z=LEN.Z,B=bctLbf(b.ect,b.cal,Z);lastC={...b,B};store("pc-cur",cur);
+  $("r-bct").innerHTML=bBig(B);
+  $("r-kpis").innerHTML=[["ECT",f(b.ect,1)+" lb/in"],["ECT (kN/m)",f(b.ect*.17513,2)],["BCT ("+(BU=="lbf"?"kgf":"lbf")+")",BU=="lbf"?f(B*KG)+" kgf":f(B)+" lbf"],["Perímetro",lenTxt(Z)],["Calibre",lenTxt(b.cal,3)],["Gramaje",f(b.gsm)+" g/m²"]].map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b></div>`).join("");
   $("r-form").textContent=`BCT = ${P.k} × ${f(b.ect,2)} lb/in × √(${f(b.cal,3)} in × ${f(Z,2)} in) = ${f(B)} lbf = ${f(B*KG)} kgf`;
   drawBoard();
 }
@@ -405,46 +510,53 @@ function drawBoard(){
 }
 const roB=new ResizeObserver(drawBoard);roB.observe($("boardfig"));
 $("c-add").onclick=()=>{comp.push({fl:cur.fl,layers:cur.layers.map(x=>({...x}))});save();updN();$("c-add").textContent="Agregada ✓";setTimeout(()=>$("c-add").textContent="Agregar a comparación",1200)};
-$("c-toest").onclick=()=>{$("e-bct").value=Math.round(lastC.B*KG);$("e-unit").value="kgf";show("estiba")};
+$("c-toest").onclick=()=>{FRC.avail=lastC.B;save();syncInputs();show("estiba")};
 // Compare
 function updN(){$("ncomp").textContent=comp.length?`(${comp.length})`:""}
-$("k-req").oninput=renderComp;
 function renderComp(){
   if(!comp.length){$("k-tab").innerHTML=`<tr><td class="empty">Sin combinaciones. Agrégalas desde «Buscar combinaciones» o «Combinación».</td></tr>`;return}
-  const Z=Zin,rq=+$("k-req").value;
-  const rows=comp.map(c=>{const b=board(c.fl,c.layers);return{...c,...b,B:bctLbf(b.ect,b.cal,Z)*KG}});
+  const Z=LEN.Z,rq=FRC.kreq;
+  const rows=comp.map(c=>{const b=board(c.fl,c.layers);return{...c,...b,B:bctLbf(b.ect,b.cal,Z)}});
   const mx=Math.max(...rows.map(r=>r.B)),base=rows[0];
-  const line=(t,fn,cls="n")=>`<tr><th>${t}</th>${rows.map((r,i)=>`<td class="${cls}">${fn(r,i)}</td>`).join("")}</tr>`;
-  $("k-tab").innerHTML=`<thead><tr><th></th>${rows.map((r,i)=>`<th class="n">#${i+1} <button class="b s" data-d="${i}" aria-label="Quitar ${i+1}">Quitar</button></th>`).join("")}</tr></thead><tbody>`+
-   line("Flauta",r=>r.fl)+line("Papeles",r=>label(r.layers),"")+line("ECT lb/in",r=>f(r.ect,1))+
-   line("BCT kgf",r=>`<b>${f(r.B)}</b>`)+line("BCT lbf",r=>f(r.B/KG))+
-   line("",r=>`<div class="bar"><i style="width:${r.B/mx*100}%"></i></div>`,"")+
+  const line=(t,fn)=>`<tr><th>${t}</th>${rows.map((r,i)=>`<td>${fn(r,i)}</td>`).join("")}</tr>`;
+  $("k-tab").innerHTML=`<thead><tr><th></th>${rows.map((r,i)=>`<th>#${i+1} <button class="b s" data-d="${i}" aria-label="Quitar ${i+1}">Quitar</button></th>`).join("")}</tr></thead><tbody>`+
+   line("Flauta",r=>r.fl)+line("Papeles",r=>label(r.layers))+line("ECT lb/in",r=>f(r.ect,1))+
+   line("BCT "+BU,r=>`<b>${f(bNum(r.B))}</b>`)+line("BCT "+(BU=="lbf"?"kgf":"lbf"),r=>f(BU=="lbf"?r.B*KG:r.B))+
+   line("",r=>`<div class="bar"><i style="width:${r.B/mx*100}%"></i></div>`)+
    line("vs #1",(r,i)=>i?((r.B>=base.B?"+":"")+f((r.B/base.B-1)*100,1)+"%"):"base")+
-   line("Gramaje g/m²",r=>f(r.gsm))+line("kgf por g/m²",r=>f(r.B/r.gsm,3))+line("Calibre",r=>lenTxt(r.cal,3))+
-   (rq>0?line("vs requerido",r=>`<span class="pill ${r.B>=rq?"ok":"bad"}">${r.B>=rq?"+":""}${f((r.B/rq-1)*100,1)}%</span>`):"")+"</tbody>";
+   line("Gramaje g/m²",r=>f(r.gsm))+line(BU+" por g/m²",r=>f(bNum(r.B)/r.gsm,3))+line("Calibre",r=>lenTxt(r.cal,3))+
+   (rq>0?line("vs requerido ("+bTxt(rq)+")",r=>`<span class="pill ${r.B>=rq?"ok":"bad"}">${r.B>=rq?"+":""}${f((r.B/rq-1)*100,1)}%</span>`):"")+"</tbody>";
 }
 $("k-tab").onclick=e=>{const b=e.target.closest("button[data-d]");if(!b)return;comp.splice(+b.dataset.d,1);save();updN();renderComp()};
 $("k-clear").onclick=()=>{comp=[];save();updN();renderComp()};
-// Params
+// Params + SharePoint sync
 const USO={L:"Liner",M:"Medium",LM:"Liner y medium"};
+const dirty=()=>shared&&JSON.stringify(shared)!==JSON.stringify(P);
+function syncStatus(msg){
+  const d=dirty();$("sp-dot").className="dot"+(d?" pend":DS.online?"":" off");
+  $("sp-status").textContent=msg||(d?"Hay cambios sin sincronizar. Solo tú los ves hasta sincronizar.":"Parámetros al día con la lista compartida.")+(DS.online?"":" (Prueba: sin conexión a SharePoint; la lista se simula en este navegador.)");
+  $("sp-push").disabled=!d;
+}
 function renderParams(){
   $("p-gr").innerHTML=`<thead><tr><th>Papel / grado</th><th>Origen</th><th>Uso</th><th>Blanco</th><th class="n">RCT</th><th>Pesos lb/MSF</th><th></th></tr></thead><tbody>`+Object.keys(P.grades).map(g=>{const G=P.grades[g];return `<tr><td><input style="min-width:9em" data-g="${g}" data-f="n" value="${esc(G.n)}" aria-label="Nombre"></td><td><input style="min-width:8em" data-g="${g}" data-f="o" value="${esc(G.o||"")}" placeholder="Molino / proveedor" aria-label="Origen"></td><td><select style="min-width:8.5em" data-g="${g}" data-f="u" aria-label="Uso">${Object.keys(USO).map(k=>`<option value="${k}"${G.u==k?" selected":""}>${USO[k]}</option>`).join("")}</select></td><td><input type="checkbox" data-g="${g}" data-f="wh"${G.wh?" checked":""} aria-label="Liner blanco"></td><td class="n"><input style="width:5.5em" type="number" step="0.05" data-g="${g}" data-f="rct" value="${G.rct}" aria-label="RCT"></td><td><input style="min-width:14em" data-g="${g}" data-f="w" value="${esc(G.w)}" aria-label="Pesos"></td><td><button class="b s" data-del="${g}">Quitar</button></td></tr>`}).join("")+"</tbody>";
   $("p-fl").innerHTML=`<thead><tr><th>Flauta</th><th class="n">Take-up</th><th class="n">Calibre (${U})</th></tr></thead><tbody>`+FL.map(x=>`<tr><td>${x}</td><td class="n">${P.flutes[x].tu!=null?`<input style="width:6em" type="number" step="0.01" data-fl="${x}" data-f="tu" value="${P.flutes[x].tu}">`:"según flautas"}</td><td class="n"><input style="width:7em" type="number" step="any" data-fl="${x}" data-f="cal" value="${U=="in"?P.flutes[x].cal:+(P.flutes[x].cal*25.4).toFixed(2)}"></td></tr>`).join("")+"</tbody>";
-  $("p-k").value=P.k;
+  $("p-k").value=P.k;syncStatus();
 }
+const paramsChanged=()=>{save();renderSG();renderLayers();syncStatus()};
 $("t-param").addEventListener("input",e=>{const t=e.target,d=t.dataset;
   if(t.id=="p-k")P.k=+t.value||DEF.k;
-  else if(d.g){P.grades[d.g][d.f]=d.f=="rct"?+t.value:d.f=="wh"?(t.checked?1:0):t.value}
+  else if(d.g)P.grades[d.g][d.f]=d.f=="rct"?+t.value:d.f=="wh"?(t.checked?1:0):t.value;
   else if(d.fl)P.flutes[d.fl][d.f]=d.f=="cal"&&U=="mm"?+t.value/25.4:+t.value;
-  else return;
-  save();renderSG();renderLayers()});
-$("t-param").addEventListener("click",e=>{const b=e.target.closest("button[data-del]");if(!b)return;
-  if(Object.keys(P.grades).length<=2)return;delete P.grades[b.dataset.del];save();renderParams();renderSG();renderLayers()});
-$("p-addg").onclick=()=>{const id="G"+Date.now().toString(36);P.grades[id]={n:"AL Kraft",o:"Nuevo origen",rct:2,w:"26,33,42",u:"L",wh:0};save();renderParams();renderSG();
+  else return;paramsChanged()});
+$("t-param").addEventListener("click",e=>{const b=e.target.closest("button[data-del]");if(!b||Object.keys(P.grades).length<=2)return;delete P.grades[b.dataset.del];paramsChanged();renderParams()});
+$("p-addg").onclick=()=>{const id="G"+Date.now().toString(36);P.grades[id]={n:"AL Kraft",o:"Nuevo origen",rct:2,w:"26,33,42",u:"L",wh:0};paramsChanged();renderParams();
   const r=document.querySelector(`[data-g="${id}"][data-f="o"]`);r.focus();r.select()};
-$("p-reset").onclick=()=>{P=JSON.parse(JSON.stringify(DEF));save();renderParams();renderSG();renderLayers()};
+$("p-reset").onclick=()=>{P=clone(DEF);paramsChanged();renderParams()};
+$("sp-push").onclick=async()=>{syncStatus("Sincronizando…");await DS.save(clone(P));shared=clone(P);syncStatus()};
+$("sp-pull").onclick=async()=>{syncStatus("Leyendo la lista…");shared=await DS.load();P=clone(shared);paramsChanged();renderParams()};
 // Boot
-renderSG();syncZ();setU(U);renderLayers();updN();calcE();
+(async()=>{shared=await DS.load();if(!P||!P.grades)P=clone(shared);
+  renderSG();setBU(BU,0);setU(U);renderLayers();updN();refresh()})();
 }
 </script>
 </body>
