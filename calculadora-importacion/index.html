@@ -4,106 +4,121 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Calculadora de margen importación</title>
-<meta name="claude:search" content="Calculadora de margen para productos de importación: captura costo de proveedor, cantidad a costear, cantidad por contenedor, IGI, flete e incrementables por contenedor, y obtiene costo unitario puesto, margen o precio de venta. Muestra una barra de composición del precio y un desglose copiable. Equivalente rápido de una hoja de costeo internacional en Excel.">
+<meta name="claude:search" content="Calculadora de margen para productos de importación: captura costo de proveedor, cantidad a costear, cantidad por contenedor, IGI, flete e incrementables por contenedor, y obtiene costo unitario puesto, margen o precio de venta. Cada campo tiene una ayuda que explica qué capturar. Muestra una barra de composición del precio y un desglose copiable. Equivalente rápido de una hoja de costeo internacional en Excel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6670,#9aa6b1);--line:light-dark(#e3e7eb,#262d34);--field:light-dark(#f5f7f9,#171d23);--y:#ffd84a;--yi:#101418;--c1:light-dark(#3b4a58,#8fa3b5);--c2:light-dark(#7d93a8,#55697c);--c3:light-dark(#b9c7d4,#38495a);--c4:light-dark(#d9822b,#c77420);--bad:light-dark(#c62828,#ff7b72)}
+@font-face{font-family:"Corporatus";src:url("fonts/corporatus.otf") format("opentype");font-display:swap}
+:root{color-scheme:light dark;--or:#FF6B00;--orp:#E85F00;--bg:light-dark(#ECF2ED,#151718);--panel:light-dark(#FAFCFA,#1F2123);--ink:light-dark(#1F2123,#F1F3F1);--mut:light-dark(#53575A,#A9AEB1);--line:light-dark(rgba(83,87,90,.2),rgba(220,225,228,.14));--field:light-dark(#fff,#151718);--c1:light-dark(#1F2123,#d9dde0);--c2:light-dark(#53575A,#8d9397);--c3:light-dark(#9ea3a6,#5c6266);--c4:light-dark(#ffb27a,#a85020);--bad:light-dark(#c4122f,#ff6b81);--display:"Corporatus","Michroma",sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden],.hide{display:none!important}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
-p.sub{margin:0;color:var(--mute);max-width:70ch}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
-@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
-fieldset{border:0;margin:0 0 22px;padding:0}
-legend{font-weight:700;font-size:15px;margin-bottom:10px;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.1;margin:0;font-weight:800}
+.top{background:#FAFCFA;color:#1F2123;border-bottom:3px solid var(--or);padding:18px max(4vw,16px)}
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;max-width:1280px;margin:0 auto}
+.brand img{height:42px;width:auto;max-width:60vw}
+.top h1{font-family:var(--display);font-weight:400;font-size:clamp(18px,2.4vw,26px);flex:1 1 300px}
+.top p{margin:0;flex-basis:100%;font-size:14px;color:#53575A}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+main{padding:20px max(4vw,16px) 40px;max-width:1280px;margin:0 auto}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card+.card{margin-top:16px}
+.card h2{font-size:18px;margin-bottom:12px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-label{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}
-input,select{font:500 16px/1.2 Manrope,system-ui,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:11px 12px;min-height:44px;width:100%}
-input:focus-visible,button:focus-visible{outline:3px solid var(--y);outline-offset:1px;border-color:var(--ink)}
-.unit{position:relative}.unit input{padding-right:52px}.unit span{position:absolute;right:12px;bottom:13px;font-size:13px;color:var(--mute);pointer-events:none}
-.seg{display:flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--field);margin-bottom:12px}
-.seg button{flex:1;min-height:42px;border:0;border-radius:7px;background:transparent;color:var(--ink);font:600 15px Manrope,sans-serif;cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.hide{display:none!important}
-.slab{background:var(--y);color:var(--yi);border-radius:14px;padding:clamp(18px,2.6vw,28px)}
-.slab .k{font-size:14px;font-weight:700;opacity:.75}
-.slab .big{font-size:clamp(44px,7vw,72px);font-weight:800;line-height:1;letter-spacing:-.03em;margin:6px 0 4px}
-.slab .big.neg{color:#9b1010}
-.slab .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;border-top:1px solid rgba(16,20,24,.2);padding-top:14px}
-.slab .two b{display:block;font-size:24px;font-weight:800}
-.slab .two small{font-size:13px;font-weight:600;opacity:.75}
-.bar{display:flex;height:34px;border-radius:8px;overflow:hidden;margin:22px 0 8px;background:var(--field)}
+label{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;font-size:14px;color:var(--mut)}
+.lt{display:flex;align-items:center;gap:6px}
+input{width:100%;font:16px "Nunito Sans",sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+.unit{position:relative}.unit input{padding-right:52px}.unit span{position:absolute;right:10px;bottom:12px;font-size:13px;color:var(--mut);pointer-events:none}
+.tip{position:relative;flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--mut);background:transparent;color:var(--mut);font:800 12px/1 "Nunito Sans",sans-serif;cursor:help;padding:0;display:inline-grid;place-items:center}
+.tip::before{content:"";position:absolute;inset:-11px}
+.tip:hover,.tip:focus-visible,.tip.open{border-color:var(--or);color:var(--or)}
+.pop{position:fixed;z-index:9;max-width:min(320px,calc(100vw - 24px));background:#1F2123;color:#F1F3F1;font:14px/1.45 "Nunito Sans",sans-serif;padding:10px 12px;border-radius:8px;border-top:3px solid var(--or);box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
+.seg{display:flex;border:1px solid var(--line);border-radius:99px;padding:3px;gap:3px;background:var(--field);margin-bottom:12px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:99px;background:transparent;color:var(--mut);font:800 14px "Nunito Sans",sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:#1F2123;color:#fff}
+:root[data-theme=dark] .seg button[aria-pressed=true]{background:var(--or);color:#1F2123}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-pressed=true]{background:var(--or);color:#1F2123}}
+.big{font:400 clamp(40px,6.4vw,64px)/1 var(--display);color:var(--or);white-space:nowrap;margin:8px 0 6px}
+.big.neg{color:var(--bad)}
+.k{font-size:14px;color:var(--mut);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:14px}
+.kpi{border-top:2px solid var(--line);padding-top:6px}
+.kpi b{display:block;font-size:22px;font-weight:800;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mut)}
+.bar{display:flex;height:30px;border-radius:8px;overflow:hidden;margin:18px 0 8px;background:var(--line)}
 .bar div{height:100%;transition:width .25s}
 @media(prefers-reduced-motion:reduce){.bar div{transition:none}}
-.keys{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute)}
-.keys i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.keys{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut)}
+.keys i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:15px;margin-top:18px}
-td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
 td:first-child,th:first-child{text-align:left}
-th{font-size:13px;color:var(--mute);font-weight:600}
+th{font-size:13px;color:var(--mut);font-weight:800}
 tr.tot td{font-weight:800;border-bottom:2px solid var(--ink)}
-table.map td{text-align:left;font-size:14px;vertical-align:top}
-table.map td:first-child{font-weight:700;white-space:nowrap;padding-right:14px}
-.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
-.btn{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);font:700 15px Manrope,sans-serif;cursor:pointer}
-.btn.pri{background:var(--ink);color:var(--bg)}
-details{border-top:1px solid var(--line);padding-top:14px}
-summary{cursor:pointer;font-weight:700;min-height:32px}
-.note{font-size:13px;color:var(--mute);margin:8px 0 0}
-.warn{color:var(--bad);font-size:14px;font-weight:600;margin-top:8px}
-footer{border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+tr.tot:last-of-type td{color:var(--or)}
+table.map td{text-align:left;vertical-align:top}
+table.map td:first-child{font-weight:800;white-space:nowrap;padding-right:14px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.b{font:800 15px "Nunito Sans",sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 16px;min-height:44px;cursor:pointer}
+.b:hover{border-color:var(--ink)}
+.b.p{background:var(--or);border-color:var(--or);color:#1F2123}
+.b.p:hover{background:var(--orp)}
+details summary{cursor:pointer;font-weight:800;min-height:32px}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.warn{color:var(--bad);font-size:14px;font-weight:800;margin-top:8px}
+.formula{font-size:13px;color:var(--mut);background:var(--bg);border-radius:8px;padding:10px 12px;margin-top:14px}
 </style>
 </head>
 <body>
-<header class="band" style="padding-bottom:8px"><div class="wrap">
+<header class="top"><div class="brand">
+<img src="assets/logo-smartco.webp" alt="SmartCo Packaging" width="553" height="140">
 <h1>Calculadora de margen importación</h1>
-<p class="sub">Costo puesto con IGI, flete e incrementables por contenedor, y el margen o precio de venta resultante. Basada en la hoja COSTEO-INT del archivo Costeo 2026.</p>
+<p>Costo puesto con IGI, flete e incrementables por contenedor, y el margen o precio de venta resultante. Basada en la hoja COSTEO-INT de Costeo 2026.</p>
 </div></header>
 
-<main class="band"><div class="wrap grid">
+<main><div class="grid">
 <form id="f" autocomplete="off">
-<fieldset><legend>Producto</legend>
+<section class="card"><h2>Producto</h2>
 <div class="row">
-<label>Descripción / No. parte<input id="desc" type="text" value="Clamshell genérico sin etiqueta 1B"></label>
-<label>Costo proveedor<span class="unit"><input id="cost" type="number" inputmode="decimal" min="0" step="any" value="0.07566"><span>USD/u</span></span></label>
-</div></fieldset>
+<label><span class="lt">Descripción / No. parte<button type="button" class="tip" data-tip="Texto libre para identificar el costeo, por ejemplo el número de parte y la descripción de BD-ITEMS. Solo aparece en el resumen copiado; no afecta el cálculo.">i</button></span><input id="desc" type="text" value="Clamshell genérico sin etiqueta 1B"></label>
+<label><span class="lt">Costo proveedor<button type="button" class="tip" data-tip="Precio unitario que cobra el proveedor, en USD por pieza, según el Incoterm de su cotización (COSTEO-INT col. O). Si el producto ya está en Costos productos, usa la col. F.">i</button></span><span class="unit"><input id="cost" type="number" inputmode="decimal" min="0" step="any" value="0.07566"><span>USD/u</span></span></label>
+</div></section>
 
-<fieldset><legend>Cantidades</legend>
+<section class="card"><h2>Cantidades</h2>
 <div class="row">
-<label>Cantidad a costear<input id="qty" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
-<label>Cantidad por contenedor<input id="perc" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
+<label><span class="lt">Cantidad a costear<button type="button" class="tip" data-tip="Piezas totales del pedido que se van a cotizar (COSTEO-INT col. H, Cantidad para cotizar). Puede ser distinta a la cantidad que pide el cliente en el CRM.">i</button></span><input id="qty" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
+<label><span class="lt">Cantidad por contenedor<button type="button" class="tip" data-tip="Piezas que caben en un contenedor o camión completo de este producto (Costos productos col. H). Con este dato se calcula cuántos contenedores se pagan; el último se cobra completo aunque vaya parcial.">i</button></span><input id="perc" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
 </div>
 <p class="note" id="contN"></p>
-</fieldset>
+</section>
 
-<fieldset><legend>Costos de importación</legend>
+<section class="card"><h2>Costos de importación</h2>
 <div class="row">
-<label>IGI<span class="unit"><input id="igi" type="number" inputmode="decimal" min="0" step="any" value="25.35"><span>%</span></span></label>
-<label>Flete por contenedor<span class="unit"><input id="flete" type="number" inputmode="decimal" min="0" step="any" value="2100"><span>USD</span></span></label>
-<label>Incrementables por contenedor<span class="unit"><input id="inc" type="number" inputmode="decimal" min="0" step="any" value="1738.69"><span>USD</span></span></label>
-</div></fieldset>
+<label><span class="lt">IGI<button type="button" class="tip" data-tip="Arancel de importación (Impuesto General de Importación) en porcentaje, según la fracción arancelaria del producto (COSTEO-INT col. T). Se aplica sobre cantidad × costo proveedor. Captura 0 si el producto entra libre de arancel o con certificado de origen.">i</button></span><span class="unit"><input id="igi" type="number" inputmode="decimal" min="0" step="any" value="25.35"><span>%</span></span></label>
+<label><span class="lt">Flete por contenedor<button type="button" class="tip" data-tip="Suma de fletes en USD por cada contenedor: internacional (barco o avión), puerto a bodega y bodega a cliente (COSTEO-INT col. V + W + X). Si el Incoterm es CIF, el internacional normalmente es 0.">i</button></span><span class="unit"><input id="flete" type="number" inputmode="decimal" min="0" step="any" value="2100"><span>USD</span></span></label>
+<label><span class="lt">Incrementables por contenedor<button type="button" class="tip" data-tip="Gastos de importación en USD por contenedor, sin IGI ni flete: agente aduanal (servicios, gastos generales y honorarios), DTA, PRB, CNT, descarga manual, broker de Long Beach y costos extras (COSTEO-INT col. U + BA a BI). Referencia: unos 1,700 USD en Ensenada o Manzanillo a granel; Long Beach suma 2,800 USD de broker.">i</button></span><span class="unit"><input id="inc" type="number" inputmode="decimal" min="0" step="any" value="1738.69"><span>USD</span></span></label>
+</div></section>
 
-<fieldset><legend>Precio</legend>
+<section class="card"><h2>Precio</h2>
 <div class="seg" role="group" aria-label="Modo de cálculo">
 <button type="button" id="mPrice" aria-pressed="true">Tengo el precio → margen</button>
 <button type="button" id="mMargin" aria-pressed="false">Tengo el margen → precio</button>
 </div>
 <div class="row">
-<label id="lPrice">Precio unitario de venta<span class="unit"><input id="price" type="number" inputmode="decimal" min="0" step="any" value="0.13929"><span>USD/u</span></span></label>
-<label id="lMargin" class="hide">Margen deseado<span class="unit"><input id="margin" type="number" inputmode="decimal" max="99.9" step="any" value="25"><span>%</span></span></label>
-<label>Precio target cliente (opcional)<span class="unit"><input id="target" type="number" inputmode="decimal" min="0" step="any" value=""><span>USD/u</span></span></label>
+<label id="lPrice"><span class="lt">Precio unitario de venta<button type="button" class="tip" data-tip="Precio por pieza en USD que se le va a cotizar al cliente (COSTEO-INT col. AC). La calculadora devuelve el margen que deja.">i</button></span><span class="unit"><input id="price" type="number" inputmode="decimal" min="0" step="any" value="0.13929"><span>USD/u</span></span></label>
+<label id="lMargin" class="hide"><span class="lt">Margen deseado<button type="button" class="tip" data-tip="Margen sobre precio de venta que se quiere obtener, en porcentaje (COSTEO-INT col. AJ). La calculadora devuelve el precio: costo ÷ (1 − margen).">i</button></span><span class="unit"><input id="margin" type="number" inputmode="decimal" max="99.9" step="any" value="25"><span>%</span></span></label>
+<label><span class="lt">Precio target cliente<button type="button" class="tip" data-tip="Opcional. Precio por pieza que el cliente espera o tiene hoy (COSTEO-INT col. J). Si lo capturas, se muestra el margen que dejaría ese precio.">i</button></span><span class="unit"><input id="target" type="number" inputmode="decimal" min="0" step="any" value=""><span>USD/u</span></span></label>
 </div>
 <input id="mode" type="hidden" value="price">
-</fieldset>
+</section>
 
-<details><summary>De dónde sale cada campo en Costeo 2026</summary>
+<section class="card"><details><summary>De dónde sale cada campo en Costeo 2026</summary>
 <div class="scroll"><table class="map">
 <thead><tr><th>Campo</th><th>Hoja y columna</th></tr></thead>
 <tbody>
@@ -115,39 +130,39 @@ footer{border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 <tr><td>Incrementables</td><td>COSTEO-INT col. U + BA a BI sin IGI (extras, broker LB, descarga, DTA, PRB, CNT, agente aduanal, honorarios). La col. Y es el total con flete e IGI</td></tr>
 <tr><td>Precio / margen</td><td>COSTEO-INT col. AC / AB; desde margen, col. AK</td></tr>
 </tbody></table></div>
-<p class="note">Referencia de incrementables con las fórmulas de la hoja: ≈ 1,700 USD por contenedor en Ensenada o Manzanillo a granel; Long Beach suma 2,800 USD de broker.</p>
-</details>
+</details></section>
 </form>
 
 <section aria-live="polite">
-<div class="slab">
+<div class="card">
 <div class="k" id="kLabel">Margen</div>
 <div class="big" id="big">–</div>
 <div class="k" id="kSub">–</div>
-<div class="two">
-<div><small>Costo unitario puesto</small><b id="cu">–</b></div>
-<div><small id="otherL">Precio de venta</small><b id="other">–</b></div>
-</div>
+<div class="kpis">
+<div class="kpi"><b id="cu">–</b><span>Costo unitario puesto</span></div>
+<div class="kpi"><b id="other">–</b><span id="otherL">Precio de venta</span></div>
+<div class="kpi"><b id="ncK">–</b><span>Contenedores</span></div>
 </div>
 <div id="warn" class="warn"></div>
-
 <div class="bar" id="bar" aria-label="Composición del precio unitario"></div>
 <div class="keys" id="keys"></div>
+</div>
 
+<div class="card">
 <div class="scroll"><table id="tbl">
 <thead><tr><th>Concepto</th><th>Total USD</th><th>USD/u</th></tr></thead>
 <tbody id="tb"></tbody>
 </table></div>
-
 <div class="acts">
-<button type="button" class="btn pri" id="copy">Copiar resumen</button>
-<button type="button" class="btn" id="reset">Limpiar</button>
+<button type="button" class="b p" id="copy">Copiar resumen</button>
+<button type="button" class="b" id="reset">Limpiar</button>
 </div>
 <p class="note">Ejemplo precargado: renglón COIN22-0125 de la hoja (resultado en Excel: costo 0.1044 USD/u, margen 25.0%).</p>
+<div class="formula">Contenedores = cantidad ÷ cantidad por contenedor, redondeado hacia arriba. Costo unitario = (cantidad × costo + IGI + contenedores × (flete + incrementables)) ÷ cantidad. Margen = (precio − costo) ÷ precio. Precio desde margen = costo ÷ (1 − margen).</div>
+</div>
 </section>
 </div></main>
-
-<footer class="band"><div class="wrap">Contenedores = cantidad ÷ cantidad por contenedor, redondeado hacia arriba. Costo unitario = (cantidad × costo + IGI + contenedores × (flete + incrementables)) ÷ cantidad. Margen = (precio − costo) ÷ precio. Precio desde margen = costo ÷ (1 − margen).</div></footer>
+<div class="pop" id="pop" role="tooltip" hidden></div>
 
 <script>
 {
@@ -173,6 +188,7 @@ function calc(){
   const nc=q>0&&pc>0?Math.ceil(q/pc):0;
   const fill=nc?Math.round((q/pc-(nc-1))*100):0;
   $('contN').textContent=nc?`${nc} contenedor${nc>1?'es':''}`+(fill<100?` (el último al ${fill}%)`:''):'';
+  $('ncK').textContent=nc||'–';
   const mat=q*c,igi=mat*n('igi')/100,fr=n('flete')*nc,ix=n('inc')*nc;
   const tinc=igi+fr+ix;
   const cu=q>0?(tinc+mat)/q:NaN;
@@ -198,7 +214,7 @@ function calc(){
   $('warn').textContent=w;
 
   const per=v=>q>0?v/q:0;
-  const segs=[['Costo proveedor',c,'var(--c1)'],['IGI',per(igi),'var(--c4)'],['Flete',per(fr),'var(--c2)'],['Incrementables',per(ix),'var(--c3)'],['Margen',Math.max(0,price-cu),'var(--y)']];
+  const segs=[['Costo proveedor',c,'var(--c1)'],['IGI',per(igi),'var(--c4)'],['Flete',per(fr),'var(--c2)'],['Incrementables',per(ix),'var(--c3)'],['Margen',Math.max(0,price-cu),'var(--or)']];
   const tot=segs.reduce((s,x)=>s+(isFinite(x[1])?Math.max(0,x[1]):0),0)||1;
   $('bar').innerHTML=segs.map(s=>`<div style="width:${(Math.max(0,s[1])/tot*100).toFixed(2)}%;background:${s[2]}" title="${s[0]}"></div>`).join('');
   $('keys').innerHTML=segs.map(s=>`<span><i style="background:${s[2]}"></i>${s[0]} ${isFinite(price)&&price>0?Math.round(Math.max(0,s[1])/price*100)+'%':''}</span>`).join('');
@@ -212,6 +228,29 @@ function calc(){
   $('tb').innerHTML=h;
   last={desc:$('desc').value,q,pc,nc,c,igiP:n('igi'),igi,fr,ix,tinc,cu,price,margin,profit};
 }
+
+/* tooltips: hover, keyboard focus, or tap */
+const pop=$('pop');let cur=null,at=0;
+function show(b){
+  if(cur!==b)at=Date.now();cur=b;document.querySelectorAll('.tip.open').forEach(x=>x.classList.remove('open'));
+  b.classList.add('open');pop.textContent=b.dataset.tip;pop.hidden=false;
+  const r=b.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;
+  let x=Math.min(Math.max(12,r.left+r.width/2-w/2),innerWidth-w-12);
+  let y=r.top-h-8;if(y<8)y=r.bottom+8;
+  pop.style.left=x+'px';pop.style.top=y+'px';
+}
+function hide(){if(cur)cur.classList.remove('open');cur=null;pop.hidden=true}
+document.querySelectorAll('.tip').forEach(b=>{
+  b.setAttribute('aria-label','Ayuda: '+b.dataset.tip);
+  b.addEventListener('mouseenter',()=>show(b));
+  b.addEventListener('mouseleave',hide);
+  b.addEventListener('focus',()=>show(b));
+  b.addEventListener('blur',hide);
+  b.addEventListener('click',e=>{e.preventDefault();if(cur===b&&!pop.hidden){if(Date.now()-at>400)hide()}else show(b)});
+});
+addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
+addEventListener('scroll',hide,{passive:true});
+addEventListener('pointerdown',e=>{if(!e.target.closest('.tip'))hide()});
 
 $('f').addEventListener('input',calc);
 $('f').addEventListener('change',calc);
