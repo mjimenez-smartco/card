@@ -37,7 +37,7 @@ input{width:100%;font:16px "Nunito Sans",sans-serif;color:var(--ink);background:
 .tip{position:relative;flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--mut);background:transparent;color:var(--mut);font:800 12px/1 "Nunito Sans",sans-serif;cursor:help;padding:0;display:inline-grid;place-items:center}
 .tip::before{content:"";position:absolute;inset:-11px}
 .tip:hover,.tip:focus-visible,.tip.open{border-color:var(--or);color:var(--or)}
-.pop{position:fixed;z-index:9;max-width:min(320px,calc(100vw - 24px));background:#1F2123;color:#F1F3F1;font:14px/1.45 "Nunito Sans",sans-serif;padding:10px 12px;border-radius:8px;border-top:3px solid var(--or);box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
+.pop{white-space:pre-line;position:fixed;z-index:9;max-width:min(320px,calc(100vw - 24px));background:#1F2123;color:#F1F3F1;font:14px/1.45 "Nunito Sans",sans-serif;padding:10px 12px;border-radius:8px;border-top:3px solid var(--or);box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
 .seg{display:flex;border:1px solid var(--line);border-radius:99px;padding:3px;gap:3px;background:var(--field);margin-bottom:12px}
 .seg button{flex:1;min-height:40px;border:0;border-radius:99px;background:transparent;color:var(--mut);font:800 14px "Nunito Sans",sans-serif;cursor:pointer}
 .seg button[aria-pressed=true]{background:#1F2123;color:#fff}
@@ -62,8 +62,6 @@ td:first-child,th:first-child{text-align:left}
 th{font-size:13px;color:var(--mut);font-weight:800}
 tr.tot td{font-weight:800;border-bottom:2px solid var(--ink)}
 tr.tot:last-of-type td{color:var(--or)}
-table.map td{text-align:left;vertical-align:top}
-table.map td:first-child{font-weight:800;white-space:nowrap;padding-right:14px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .b{font:800 15px "Nunito Sans",sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 16px;min-height:44px;cursor:pointer}
 .b:hover{border-color:var(--ink)}
@@ -72,7 +70,7 @@ table.map td:first-child{font-weight:800;white-space:nowrap;padding-right:14px}
 details summary{cursor:pointer;font-weight:800;min-height:32px}
 .note{font-size:13px;color:var(--mut);margin:8px 0 0}
 .warn{color:var(--bad);font-size:14px;font-weight:800;margin-top:8px}
-.formula{font-size:13px;color:var(--mut);background:var(--bg);border-radius:8px;padding:10px 12px;margin-top:14px}
+.formula summary{color:var(--ink)}.formula{font-size:13px;color:var(--mut);background:var(--bg);border-radius:8px;padding:10px 12px;margin-top:14px}
 </style>
 </head>
 <body>
@@ -118,19 +116,6 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 <input id="mode" type="hidden" value="price">
 </section>
 
-<section class="card"><details><summary>De dónde sale cada campo en Costeo 2026</summary>
-<div class="scroll"><table class="map">
-<thead><tr><th>Campo</th><th>Hoja y columna</th></tr></thead>
-<tbody>
-<tr><td>Costo proveedor</td><td>COSTEO-INT col. O · Costos productos col. F (o J/K/L: costo marítimo puesto en Ensenada / Long Beach / Manzanillo)</td></tr>
-<tr><td>Cantidad a costear</td><td>COSTEO-INT col. H (Cantidad para cotizar)</td></tr>
-<tr><td>Cantidad por contenedor</td><td>Costos productos col. H</td></tr>
-<tr><td>IGI</td><td>COSTEO-INT col. T (% IGI); el monto es la col. BC = cantidad × costo × %</td></tr>
-<tr><td>Flete</td><td>COSTEO-INT col. V + W + X (internacional, puerto → bodega, bodega → cliente)</td></tr>
-<tr><td>Incrementables</td><td>COSTEO-INT col. U + BA a BI sin IGI (extras, broker LB, descarga, DTA, PRB, CNT, agente aduanal, honorarios). La col. Y es el total con flete e IGI</td></tr>
-<tr><td>Precio / margen</td><td>COSTEO-INT col. AC / AB; desde margen, col. AK</td></tr>
-</tbody></table></div>
-</details></section>
 </form>
 
 <section aria-live="polite">
@@ -149,6 +134,14 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 </div>
 
 <div class="card">
+<h2 class="lt">Desglose<button type="button" class="tip" data-tip="Origen de cada campo en Costeo 2026:
+• Costo proveedor: COSTEO-INT col. O, o Costos productos col. F (J/K/L: costo marítimo puesto en Ensenada / Long Beach / Manzanillo).
+• Cantidad a costear: COSTEO-INT col. H.
+• Cantidad por contenedor: Costos productos col. H.
+• IGI: COSTEO-INT col. T (%); el monto es la col. BC.
+• Flete: COSTEO-INT col. V + W + X.
+• Incrementables: COSTEO-INT col. U + BA a BI sin IGI. La col. Y es el total con flete e IGI.
+• Precio / margen: COSTEO-INT col. AC / AB; desde margen, col. AK.">i</button></h2>
 <div class="scroll"><table id="tbl">
 <thead><tr><th>Concepto</th><th>Total USD</th><th>USD/u</th></tr></thead>
 <tbody id="tb"></tbody>
@@ -157,8 +150,7 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 <button type="button" class="b p" id="copy">Copiar resumen</button>
 <button type="button" class="b" id="reset">Limpiar</button>
 </div>
-<p class="note">Ejemplo precargado: renglón COIN22-0125 de la hoja (resultado en Excel: costo 0.1044 USD/u, margen 25.0%).</p>
-<div class="formula">Contenedores = cantidad ÷ cantidad por contenedor, redondeado hacia arriba. Costo unitario = (cantidad × costo + IGI + contenedores × (flete + incrementables)) ÷ cantidad. Margen = (precio − costo) ÷ precio. Precio desde margen = costo ÷ (1 − margen).</div>
+<details class="formula"><summary>Fórmulas</summary>Contenedores = cantidad ÷ cantidad por contenedor, redondeado hacia arriba. Costo unitario = (cantidad × costo + IGI + contenedores × (flete + incrementables)) ÷ cantidad. Margen = (precio − costo) ÷ precio. Precio desde margen = costo ÷ (1 − margen).</details>
 </div>
 </section>
 </div></main>
