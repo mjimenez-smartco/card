@@ -1,0 +1,35 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/spfx-build/package-solution.schema.json",
+  "solution": {
+    "name": "Calculadora de margen importación SmartCo",
+    "id": "7c7252e5-df42-4ff0-9ffe-17920696afd5",
+    "version": "1.0.0.0",
+    "includeClientSideAssets": true,
+    "skipFeatureDeployment": true,
+    "developer": {
+      "name": "SmartCo",
+      "websiteUrl": "",
+      "privacyUrl": "",
+      "termsOfUseUrl": "",
+      "mpnId": "Undefined-1.24.2"
+    },
+    "metadata": {
+      "shortDescription": { "default": "Calculadora de margen importación" },
+      "longDescription": { "default": "Web part que calcula costo puesto, margen y precio de venta de productos de importación con IGI, flete e incrementables por contenedor (hoja COSTEO-INT de Costeo 2026)." },
+      "screenshotPaths": [],
+      "videoUrl": "",
+      "categories": []
+    },
+    "features": [
+      {
+        "title": "Calculadora de margen importación",
+        "description": "Web part Calculadora de margen importación",
+        "id": "d6d8a004-28e0-4c9c-9b6c-57b8dfb50566",
+        "version": "1.0.0.0"
+      }
+    ]
+  },
+  "paths": {
+    "zippedPackage": "solution/smartco-calculadora-importacion.sppkg"
+  }
+}
