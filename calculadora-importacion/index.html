@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Calculadora de margen importación</title>
-<meta name="claude:search" content="Calculadora de margen para productos de importación: captura costo de proveedor, cantidad, puerto, IGI y fletes, y obtiene costo unitario puesto en destino, margen o precio de venta. Desglosa gastos aduanales (DTA, PRB, CNT, agente aduanal, honorarios, broker) y fletes con una barra de composición del precio. Equivalente rápido de una hoja de costeo internacional en Excel.">
+<meta name="claude:search" content="Calculadora de margen para productos de importación: captura costo de proveedor, cantidad a costear, cantidad por contenedor, IGI, flete e incrementables por contenedor, y obtiene costo unitario puesto, margen o precio de venta. Muestra una barra de composición del precio y un desglose copiable. Equivalente rápido de una hoja de costeo internacional en Excel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6670,#9aa6b1);--line:light-dark(#e3e7eb,#262d34);--field:light-dark(#f5f7f9,#171d23);--y:#ffd84a;--yi:#101418;--slate:light-dark(#3b4a58,#8fa3b5);--c1:light-dark(#3b4a58,#8fa3b5);--c2:light-dark(#7d93a8,#55697c);--c3:light-dark(#b9c7d4,#38495a);--bad:light-dark(#c62828,#ff7b72)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6670,#9aa6b1);--line:light-dark(#e3e7eb,#262d34);--field:light-dark(#f5f7f9,#171d23);--y:#ffd84a;--yi:#101418;--c1:light-dark(#3b4a58,#8fa3b5);--c2:light-dark(#7d93a8,#55697c);--c3:light-dark(#b9c7d4,#38495a);--c4:light-dark(#d9822b,#c77420);--bad:light-dark(#c62828,#ff7b72)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -17,17 +17,16 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans
 .band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
-h2{font-size:20px;margin:0 0 14px;font-weight:700}
 p.sub{margin:0;color:var(--mute);max-width:70ch}
-.grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
 fieldset{border:0;margin:0 0 22px;padding:0}
 legend{font-weight:700;font-size:15px;margin-bottom:10px;padding:0}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 label{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}
 input,select{font:500 16px/1.2 Manrope,system-ui,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:11px 12px;min-height:44px;width:100%}
-input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--y);outline-offset:1px;border-color:var(--ink)}
-.unit{position:relative}.unit input{padding-right:46px}.unit span{position:absolute;right:12px;bottom:13px;font-size:13px;color:var(--mute);pointer-events:none}
+input:focus-visible,button:focus-visible{outline:3px solid var(--y);outline-offset:1px;border-color:var(--ink)}
+.unit{position:relative}.unit input{padding-right:52px}.unit span{position:absolute;right:12px;bottom:13px;font-size:13px;color:var(--mute);pointer-events:none}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--field);margin-bottom:12px}
 .seg button{flex:1;min-height:42px;border:0;border-radius:7px;background:transparent;color:var(--ink);font:600 15px Manrope,sans-serif;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -44,21 +43,20 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 @media(prefers-reduced-motion:reduce){.bar div{transition:none}}
 .keys{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute)}
 .keys i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:15px;margin-top:18px}
 td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
 td:first-child,th:first-child{text-align:left}
 th{font-size:13px;color:var(--mute);font-weight:600}
-tr.sec td{font-weight:700;padding-top:14px;border-bottom-color:var(--ink)}
 tr.tot td{font-weight:800;border-bottom:2px solid var(--ink)}
-td small{color:var(--mute);font-size:13px;display:block}
-tr.off td{color:var(--mute);text-decoration:line-through}
-td input[type=checkbox]{width:20px;height:20px;min-height:0;vertical-align:-4px;margin:0 8px 0 0;accent-color:var(--ink)}
+table.map td{text-align:left;font-size:14px;vertical-align:top}
+table.map td:first-child{font-weight:700;white-space:nowrap;padding-right:14px}
 .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .btn{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);font:700 15px Manrope,sans-serif;cursor:pointer}
 .btn.pri{background:var(--ink);color:var(--bg)}
 details{border-top:1px solid var(--line);padding-top:14px}
 summary{cursor:pointer;font-weight:700;min-height:32px}
-.note{font-size:13px;color:var(--mute);margin-top:10px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
 .warn{color:var(--bad);font-size:14px;font-weight:600;margin-top:8px}
 footer{border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 </style>
@@ -66,35 +64,30 @@ footer{border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 <body>
 <header class="band" style="padding-bottom:8px"><div class="wrap">
 <h1>Calculadora de margen importación</h1>
-<p class="sub">Costo puesto en destino con fletes y gastos aduanales, y el margen o precio de venta resultante. Misma lógica que la hoja COSTEO-INT del archivo Costeo 2026.</p>
+<p class="sub">Costo puesto con IGI, flete e incrementables por contenedor, y el margen o precio de venta resultante. Basada en la hoja COSTEO-INT del archivo Costeo 2026.</p>
 </div></header>
 
 <main class="band"><div class="wrap grid">
 <form id="f" autocomplete="off">
-<fieldset><legend>Producto y cantidad</legend>
+<fieldset><legend>Producto</legend>
 <div class="row">
 <label>Descripción / No. parte<input id="desc" type="text" value="Clamshell genérico sin etiqueta 1B"></label>
-<label>Cantidad a cotizar<input id="qty" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
 <label>Costo proveedor<span class="unit"><input id="cost" type="number" inputmode="decimal" min="0" step="any" value="0.07566"><span>USD/u</span></span></label>
 </div></fieldset>
 
-<fieldset><legend>Importación</legend>
+<fieldset><legend>Cantidades</legend>
 <div class="row">
-<label>Puerto de llegada<select id="port">
-<option>Ensenada</option><option>Manzanillo</option><option>Long Beach</option><option>Tijuana-Otay Terrestre</option><option>Ubicación del cliente</option>
-</select></label>
-<label>Incoterm<select id="inco"><option>CIF</option><option>FOB</option><option>EXW</option></select></label>
-<label>Tipo de envío<select id="ship"><option>FTL</option><option>LTL</option></select></label>
-<label>Granel / Paletizado<select id="bulk"><option>Granel</option><option>Paletizado</option></select></label>
-<label>Arancel IGI<span class="unit"><input id="igi" type="number" inputmode="decimal" min="0" step="any" value="25.35"><span>%</span></span></label>
-</div></fieldset>
+<label>Cantidad a costear<input id="qty" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
+<label>Cantidad por contenedor<input id="perc" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
+</div>
+<p class="note" id="contN"></p>
+</fieldset>
 
-<fieldset><legend>Fletes y extras (USD, total del embarque)</legend>
+<fieldset><legend>Costos de importación</legend>
 <div class="row">
-<label>Flete internacional<input id="fi" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
-<label>Flete nacional (puerto → bodega)<input id="fn" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
-<label>Flete entrega (bodega → cliente)<input id="fe" type="number" inputmode="decimal" min="0" step="any" value="2100"></label>
-<label>Costos extras<input id="ext" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
+<label>IGI<span class="unit"><input id="igi" type="number" inputmode="decimal" min="0" step="any" value="25.35"><span>%</span></span></label>
+<label>Flete por contenedor<span class="unit"><input id="flete" type="number" inputmode="decimal" min="0" step="any" value="2100"><span>USD</span></span></label>
+<label>Incrementables por contenedor<span class="unit"><input id="inc" type="number" inputmode="decimal" min="0" step="any" value="1738.69"><span>USD</span></span></label>
 </div></fieldset>
 
 <fieldset><legend>Precio</legend>
@@ -110,20 +103,19 @@ footer{border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 <input id="mode" type="hidden" value="price">
 </fieldset>
 
-<details><summary>Parámetros aduanales</summary>
-<div class="row" style="margin-top:12px">
-<label>Tipo de cambio<span class="unit"><input id="fx" type="number" inputmode="decimal" min="1" step="any" value="20"><span>MXN</span></span></label>
-<label>Broker Long Beach<span class="unit"><input id="pBroker" type="number" inputmode="decimal" min="0" step="any" value="2800"><span>USD</span></span></label>
-<label>Descarga manual granel<span class="unit"><input id="pDesc" type="number" inputmode="decimal" min="0" step="any" value="60"><span>USD</span></span></label>
-<label>DTA<span class="unit"><input id="pDta" type="number" inputmode="decimal" min="0" step="any" value="0.8"><span>%</span></span></label>
-<label>PRB<span class="unit"><input id="pPrb" type="number" inputmode="decimal" min="0" step="any" value="230"><span>MXN</span></span></label>
-<label>CNT<span class="unit"><input id="pCnt" type="number" inputmode="decimal" min="0" step="any" value="60"><span>MXN</span></span></label>
-<label>Servicios agente aduanal<span class="unit"><input id="pServ" type="number" inputmode="decimal" min="0" step="any" value="8000"><span>MXN</span></span></label>
-<label>Gastos grales. agente<span class="unit"><input id="pGg" type="number" inputmode="decimal" min="0" step="any" value="17000"><span>MXN</span></span></label>
-<label>Honorarios agente<span class="unit"><input id="pHon" type="number" inputmode="decimal" min="0" step="any" value="0.45"><span>%</span></span></label>
-<label>Honorarios mínimo<span class="unit"><input id="pHonMin" type="number" inputmode="decimal" min="0" step="any" value="125"><span>USD</span></span></label>
-</div>
-<p class="note">Valores de la hoja BD FORM. Gastos generales del agente aplican en Ensenada, Manzanillo y Tijuana-Otay; broker solo en Long Beach; descarga manual solo a granel. Desmarca cualquier renglón del desglose para excluirlo.</p>
+<details><summary>De dónde sale cada campo en Costeo 2026</summary>
+<div class="scroll"><table class="map">
+<thead><tr><th>Campo</th><th>Hoja y columna</th></tr></thead>
+<tbody>
+<tr><td>Costo proveedor</td><td>COSTEO-INT col. O · Costos productos col. F (o J/K/L: costo marítimo puesto en Ensenada / Long Beach / Manzanillo)</td></tr>
+<tr><td>Cantidad a costear</td><td>COSTEO-INT col. H (Cantidad para cotizar)</td></tr>
+<tr><td>Cantidad por contenedor</td><td>Costos productos col. H</td></tr>
+<tr><td>IGI</td><td>COSTEO-INT col. T (% IGI); el monto es la col. BC = cantidad × costo × %</td></tr>
+<tr><td>Flete</td><td>COSTEO-INT col. V + W + X (internacional, puerto → bodega, bodega → cliente)</td></tr>
+<tr><td>Incrementables</td><td>COSTEO-INT col. U + BA a BI sin IGI (extras, broker LB, descarga, DTA, PRB, CNT, agente aduanal, honorarios). La col. Y es el total con flete e IGI</td></tr>
+<tr><td>Precio / margen</td><td>COSTEO-INT col. AC / AB; desde margen, col. AK</td></tr>
+</tbody></table></div>
+<p class="note">Referencia de incrementables con las fórmulas de la hoja: ≈ 1,700 USD por contenedor en Ensenada o Manzanillo a granel; Long Beach suma 2,800 USD de broker.</p>
 </details>
 </form>
 
@@ -155,22 +147,18 @@ footer{border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 </section>
 </div></main>
 
-<footer class="band"><div class="wrap">Fórmulas: Incrementables = fletes + extras + broker + descarga + IGI + DTA + PRB + CNT + servicios + gastos grales. + honorarios. Costo unitario = (incrementables + cantidad × costo proveedor) ÷ cantidad. Margen = (precio − costo) ÷ precio. Precio desde margen = costo ÷ (1 − margen).</div></footer>
+<footer class="band"><div class="wrap">Contenedores = cantidad ÷ cantidad por contenedor, redondeado hacia arriba. Costo unitario = (cantidad × costo + IGI + contenedores × (flete + incrementables)) ÷ cantidad. Margen = (precio − costo) ÷ precio. Precio desde margen = costo ÷ (1 − margen).</div></footer>
 
 <script>
 {
 const $=i=>document.getElementById(i);
 const n=i=>{const v=parseFloat($(i).value);return isFinite(v)?v:0};
-const off=new Set();
 const fmt=(v,d=2)=>isFinite(v)?v.toLocaleString('es-MX',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
 const u=v=>isFinite(v)?(Math.abs(v)<1?v.toFixed(4):fmt(v,3)):'–';
 const pct=v=>isFinite(v)?(v*100).toFixed(1)+'%':'–';
 let last=null;
 
-function setMode(m){
-  $('mode').value=m;
-  $('mode').dispatchEvent(new Event('input',{bubbles:true}));
-}
+function setMode(m){$('mode').value=m;$('mode').dispatchEvent(new Event('input',{bubbles:true}))}
 function ui(){
   const m=$('mode').value;
   $('mPrice').setAttribute('aria-pressed',m==='price');
@@ -181,40 +169,18 @@ function ui(){
 
 function calc(){
   ui();
-  const q=n('qty'),c=n('cost'),fx=n('fx')||20,port=$('port').value,bulk=$('bulk').value;
-  const mat=q*c;
-  const L={};
-  L.fi=n('fi');L.fn=n('fn');L.fe=n('fe');L.ext=n('ext');
-  L.broker=port==='Long Beach'?n('pBroker'):0;
-  L.desc=bulk==='Granel'?n('pDesc'):0;
-  L.igi=mat*n('igi')/100;
-  const on=k=>off.has(k)?0:L[k];
-  L.dta=(mat+on('broker'))*n('pDta')/100;
-  L.prb=n('pPrb')/fx;
-  L.cnt=n('pCnt')/fx;
-  L.serv=n('pServ')/fx;
-  L.gg=['Manzanillo','Ensenada','Tijuana-Otay Terrestre'].includes(port)?n('pGg')/fx:0;
-  const base=mat+on('broker')+on('igi')+on('dta')+on('prb')+on('cnt');
-  L.hon=Math.max(n('pHonMin'),base*n('pHon')/100);
-
-  const rows=[
-    ['Fletes',null],
-    ['fi','Flete internacional'],['fn','Flete nacional'],['fe','Flete de entrega a cliente'],['ext','Costos extras'],
-    ['Aduana',null],
-    ['broker','Broker Long Beach'],['desc','Descarga manual'],['igi','IGI ('+fmt(n('igi'),2)+'%)'],['dta','DTA'],['prb','PRB'],['cnt','CNT'],
-    ['serv','Servicios agente aduanal'],['gg','Gastos grales. agente aduanal'],['hon','Honorarios agente aduanal']
-  ];
-  const keys=rows.filter(r=>r[1]).map(r=>r[0]);
-  const fr=['fi','fn','fe','ext'].reduce((s,k)=>s+on(k),0);
-  const inc=keys.reduce((s,k)=>s+on(k),0);
-  const cus=inc-fr;
-  const cu=q>0?(inc+mat)/q:NaN;
-
+  const q=n('qty'),pc=n('perc'),c=n('cost');
+  const nc=q>0&&pc>0?Math.ceil(q/pc):0;
+  const fill=nc?Math.round((q/pc-(nc-1))*100):0;
+  $('contN').textContent=nc?`${nc} contenedor${nc>1?'es':''}`+(fill<100?` (el último al ${fill}%)`:''):'';
+  const mat=q*c,igi=mat*n('igi')/100,fr=n('flete')*nc,ix=n('inc')*nc;
+  const tinc=igi+fr+ix;
+  const cu=q>0?(tinc+mat)/q:NaN;
+  const isP=$('mode').value==='price';
   let price,margin;
-  if($('mode').value==='price'){price=n('price');margin=price>0?(price-cu)/price:NaN}
+  if(isP){price=n('price');margin=price>0?(price-cu)/price:NaN}
   else{margin=n('margin')/100;price=margin<1?cu/(1-margin):NaN}
 
-  const isP=$('mode').value==='price';
   $('kLabel').textContent=isP?'Margen':'Precio de venta';
   $('big').textContent=isP?pct(margin):(isFinite(price)?'$'+u(price):'–');
   $('big').classList.toggle('neg',isP&&margin<0);
@@ -226,47 +192,39 @@ function calc(){
 
   const t=n('target');let w='';
   if(q<=0)w='Captura una cantidad mayor a cero.';
+  else if(pc<=0)w='Captura la cantidad por contenedor.';
   else if(isP&&price>0&&margin<0)w='El precio no cubre el costo puesto.';
-  if(t>0&&isFinite(cu)){const mt=(t-cu)/t;w+=(w?' ':'')+'Al precio target ($'+u(t)+') el margen sería '+pct(mt)+'.'}
+  if(t>0&&isFinite(cu))w+=(w?' ':'')+'Al precio target ($'+u(t)+') el margen sería '+pct((t-cu)/t)+'.';
   $('warn').textContent=w;
 
-  const segs=[['Costo proveedor',c,'var(--c1)'],['Fletes',q?fr/q:0,'var(--c2)'],['Aduana',q?cus/q:0,'var(--c3)'],['Margen',Math.max(0,price-cu),'var(--y)']];
-  const tot=segs.reduce((s,x)=>s+(isFinite(x[1])?x[1]:0),0)||1;
+  const per=v=>q>0?v/q:0;
+  const segs=[['Costo proveedor',c,'var(--c1)'],['IGI',per(igi),'var(--c4)'],['Flete',per(fr),'var(--c2)'],['Incrementables',per(ix),'var(--c3)'],['Margen',Math.max(0,price-cu),'var(--y)']];
+  const tot=segs.reduce((s,x)=>s+(isFinite(x[1])?Math.max(0,x[1]):0),0)||1;
   $('bar').innerHTML=segs.map(s=>`<div style="width:${(Math.max(0,s[1])/tot*100).toFixed(2)}%;background:${s[2]}" title="${s[0]}"></div>`).join('');
   $('keys').innerHTML=segs.map(s=>`<span><i style="background:${s[2]}"></i>${s[0]} ${isFinite(price)&&price>0?Math.round(Math.max(0,s[1])/price*100)+'%':''}</span>`).join('');
 
-  const per=v=>q>0?u(v/q):'–';
-  let h=`<tr><td>Material (cantidad × costo)</td><td>${fmt(mat)}</td><td>${u(c)}</td></tr>`;
-  for(const [k,label] of rows){
-    if(!label){h+=`<tr class="sec"><td colspan="3">${k}</td></tr>`;continue}
-    const o=off.has(k);
-    h+=`<tr class="${o?'off':''}"><td><label style="flex-direction:row;align-items:center;color:inherit;font-weight:500;font-size:15px"><input type="checkbox" data-k="${k}" ${o?'':'checked'} aria-label="Incluir ${label}">${label}</label></td><td>${fmt(L[k])}</td><td>${per(L[k])}</td></tr>`;
-  }
-  h+=`<tr class="tot"><td>Total incrementables</td><td>${fmt(inc)}</td><td>${per(inc)}</td></tr>`;
-  h+=`<tr class="tot"><td>Costo total puesto</td><td>${fmt(inc+mat)}</td><td>${per(inc+mat)}</td></tr>`;
+  const pu=v=>q>0?u(v/q):'–';
+  const rows=[['Material (cantidad × costo)',mat],['IGI ('+fmt(n('igi'))+'%)',igi],['Flete ('+nc+' × $'+fmt(n('flete'))+')',fr],['Incrementables ('+nc+' × $'+fmt(n('inc'))+')',ix]];
+  let h=rows.map(r=>`<tr><td>${r[0]}</td><td>${fmt(r[1])}</td><td>${pu(r[1])}</td></tr>`).join('');
+  h+=`<tr class="tot"><td>Total incrementables (IGI + flete + incrementables)</td><td>${fmt(tinc)}</td><td>${pu(tinc)}</td></tr>`;
+  h+=`<tr class="tot"><td>Costo total puesto</td><td>${fmt(tinc+mat)}</td><td>${pu(tinc+mat)}</td></tr>`;
   h+=`<tr><td>Venta total</td><td>${fmt(price*q)}</td><td>${u(price)}</td></tr>`;
   $('tb').innerHTML=h;
-
-  last={desc:$('desc').value,q,c,port,inco:$('inco').value,ship:$('ship').value,bulk,igi:n('igi'),fr,cus,inc,mat,cu,price,margin,profit};
-  save();
+  last={desc:$('desc').value,q,pc,nc,c,igiP:n('igi'),igi,fr,ix,tinc,cu,price,margin,profit};
 }
-
-function save(){try{localStorage.setItem('calcImpOff',JSON.stringify([...off]))}catch(e){}}
-try{JSON.parse(localStorage.getItem('calcImpOff')||'[]').forEach(k=>off.add(k))}catch(e){}
 
 $('f').addEventListener('input',calc);
 $('f').addEventListener('change',calc);
 $('f').addEventListener('submit',e=>e.preventDefault());
 $('mPrice').addEventListener('click',()=>setMode('price'));
 $('mMargin').addEventListener('click',()=>setMode('margin'));
-$('tb').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;e.target.checked?off.delete(k):off.add(k);calc()});
-$('reset').addEventListener('click',()=>{for(const i of['desc','qty','cost','igi','fi','fn','fe','ext','price','target'])$(i).value='';off.clear();calc()});
+$('reset').addEventListener('click',()=>{for(const i of['desc','qty','perc','cost','igi','flete','inc','price','target'])$(i).value='';calc()});
 $('copy').addEventListener('click',async()=>{
   if(!last)return;const x=last;
   const txt=[`Costeo importación — ${x.desc||'(sin descripción)'}`,
-  `Cantidad: ${fmt(x.q,0)} | Costo proveedor: $${u(x.c)} USD/u`,
-  `Puerto: ${x.port} | ${x.inco} | ${x.ship} | ${x.bulk} | IGI ${fmt(x.igi,2)}%`,
-  `Fletes: $${fmt(x.fr)} | Aduana: $${fmt(x.cus)} | Incrementables: $${fmt(x.inc)} USD`,
+  `Cantidad: ${fmt(x.q,0)} | Por contenedor: ${fmt(x.pc,0)} | Contenedores: ${x.nc}`,
+  `Costo proveedor: $${u(x.c)} USD/u | IGI ${fmt(x.igiP)}%: $${fmt(x.igi)}`,
+  `Flete: $${fmt(x.fr)} | Incrementables: $${fmt(x.ix)} | Total incrementables: $${fmt(x.tinc)} USD`,
   `Costo unitario puesto: $${u(x.cu)} USD/u`,
   `Precio de venta: $${u(x.price)} USD/u | Margen: ${pct(x.margin)}`,
   `Utilidad del pedido: $${fmt(x.profit)} USD`].join('\n');
