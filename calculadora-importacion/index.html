@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calculadora de margen importación</title>
+<meta name="claude:search" content="Calculadora de margen para productos de importación: captura costo de proveedor, cantidad a costear, cantidad por contenedor, IGI, flete e incrementables por contenedor, y obtiene costo unitario puesto, margen o precio de venta. Cada campo tiene una ayuda que explica qué capturar. Muestra una barra de composición del precio y un desglose copiable. Equivalente rápido de una hoja de costeo internacional en Excel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Corporatus";src:url("fonts/corporatus.otf") format("opentype");font-display:swap}
+:root{color-scheme:light dark;--or:#FF6B00;--orp:#E85F00;--bg:light-dark(#ECF2ED,#151718);--panel:light-dark(#FAFCFA,#1F2123);--ink:light-dark(#1F2123,#F1F3F1);--mut:light-dark(#53575A,#A9AEB1);--line:light-dark(rgba(83,87,90,.2),rgba(220,225,228,.14));--field:light-dark(#fff,#151718);--c1:light-dark(#1F2123,#d9dde0);--c2:light-dark(#53575A,#8d9397);--c3:light-dark(#9ea3a6,#5c6266);--c4:light-dark(#ffb27a,#a85020);--bad:light-dark(#c4122f,#ff6b81);--display:"Corporatus","Michroma",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden],.hide{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.1;margin:0;font-weight:800}
+.top{background:#FAFCFA;color:#1F2123;border-bottom:3px solid var(--or);padding:18px max(4vw,16px)}
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;max-width:1280px;margin:0 auto}
+.brand img{height:42px;width:auto;max-width:60vw}
+.top h1{font-family:var(--display);font-weight:400;font-size:clamp(18px,2.4vw,26px);flex:1 1 300px}
+.top p{margin:0;flex-basis:100%;font-size:14px;color:#53575A}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+main{padding:20px max(4vw,16px) 40px;max-width:1280px;margin:0 auto}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card+.card{margin-top:16px}
+.card h2{font-size:18px;margin-bottom:12px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;font-size:14px;color:var(--mut)}
+.lt{display:flex;align-items:center;gap:6px}
+input{width:100%;font:16px "Nunito Sans",sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+.unit{position:relative}.unit input{padding-right:52px}.unit span{position:absolute;right:10px;bottom:12px;font-size:13px;color:var(--mut);pointer-events:none}
+.tip{position:relative;flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--mut);background:transparent;color:var(--mut);font:800 12px/1 "Nunito Sans",sans-serif;cursor:help;padding:0;display:inline-grid;place-items:center}
+.tip::before{content:"";position:absolute;inset:-11px}
+.tip:hover,.tip:focus-visible,.tip.open{border-color:var(--or);color:var(--or)}
+.pop{white-space:pre-line;position:fixed;z-index:9;max-width:min(320px,calc(100vw - 24px));background:#1F2123;color:#F1F3F1;font:14px/1.45 "Nunito Sans",sans-serif;padding:10px 12px;border-radius:8px;border-top:3px solid var(--or);box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
+.seg{display:flex;border:1px solid var(--line);border-radius:99px;padding:3px;gap:3px;background:var(--field);margin-bottom:12px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:99px;background:transparent;color:var(--mut);font:800 14px "Nunito Sans",sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:#1F2123;color:#fff}
+:root[data-theme=dark] .seg button[aria-pressed=true]{background:var(--or);color:#1F2123}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-pressed=true]{background:var(--or);color:#1F2123}}
+.big{font:400 clamp(40px,6.4vw,64px)/1 var(--display);color:var(--or);white-space:nowrap;margin:8px 0 6px}
+.big.neg{color:var(--bad)}
+.k{font-size:14px;color:var(--mut);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:14px}
+.kpi{border-top:2px solid var(--line);padding-top:6px}
+.kpi b{display:block;font-size:22px;font-weight:800;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mut)}
+.bar{display:flex;height:30px;border-radius:8px;overflow:hidden;margin:18px 0 8px;background:var(--line)}
+.bar div{height:100%;transition:width .25s}
+@media(prefers-reduced-motion:reduce){.bar div{transition:none}}
+.keys{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut)}
+.keys i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+td:first-child,th:first-child{text-align:left}
+th{font-size:13px;color:var(--mut);font-weight:800}
+tr.tot td{font-weight:800;border-bottom:2px solid var(--ink)}
+tr.tot:last-of-type td{color:var(--or)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.b{font:800 15px "Nunito Sans",sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 16px;min-height:44px;cursor:pointer}
+.b:hover{border-color:var(--ink)}
+.b.p{background:var(--or);border-color:var(--or);color:#1F2123}
+.b.p:hover{background:var(--orp)}
+details summary{cursor:pointer;font-weight:800;min-height:32px}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.warn{color:var(--bad);font-size:14px;font-weight:800;margin-top:8px}
+.formula summary{color:var(--ink)}.formula{font-size:13px;color:var(--mut);background:var(--bg);border-radius:8px;padding:10px 12px;margin-top:14px}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand">
+<img src="assets/logo-smartco.webp" alt="SmartCo Packaging" width="553" height="140">
+<h1>Calculadora de margen importación</h1>
+<p>Costo puesto con IGI, flete e incrementables por contenedor, y el margen o precio de venta resultante. Basada en la hoja COSTEO-INT de Costeo 2026.</p>
+</div></header>
+
+<main><div class="grid">
+<form id="f" autocomplete="off">
+<section class="card"><h2>Producto</h2>
+<div class="row">
+<label><span class="lt">Descripción / No. parte<button type="button" class="tip" data-tip="Texto libre para identificar el costeo, por ejemplo el número de parte y la descripción de BD-ITEMS. Solo aparece en el resumen copiado; no afecta el cálculo.">i</button></span><input id="desc" type="text" value="Clamshell genérico sin etiqueta 1B"></label>
+<label><span class="lt">Costo proveedor<button type="button" class="tip" data-tip="Precio unitario que cobra el proveedor, en USD por pieza, según el Incoterm de su cotización (COSTEO-INT col. O). Si el producto ya está en Costos productos, usa la col. F.">i</button></span><span class="unit"><input id="cost" type="number" inputmode="decimal" min="0" step="any" value="0.07566"><span>USD/u</span></span></label>
+</div></section>
+
+<section class="card"><h2>Cantidades</h2>
+<div class="row">
+<label><span class="lt">Cantidad a costear<button type="button" class="tip" data-tip="Piezas totales del pedido que se van a cotizar (COSTEO-INT col. H, Cantidad para cotizar). Puede ser distinta a la cantidad que pide el cliente en el CRM.">i</button></span><input id="qty" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
+<label><span class="lt">Cantidad por contenedor<button type="button" class="tip" data-tip="Piezas que caben en un contenedor o camión completo de este producto (Costos productos col. H). Con este dato se calcula cuántos contenedores se pagan; el último se cobra completo aunque vaya parcial.">i</button></span><input id="perc" type="number" inputmode="decimal" min="1" step="any" value="400200"></label>
+</div>
+<p class="note" id="contN"></p>
+</section>
+
+<section class="card"><h2>Costos de importación</h2>
+<div class="row">
+<label><span class="lt">IGI<button type="button" class="tip" data-tip="Arancel de importación (Impuesto General de Importación) en porcentaje, según la fracción arancelaria del producto (COSTEO-INT col. T). Se aplica sobre cantidad × costo proveedor. Captura 0 si el producto entra libre de arancel o con certificado de origen.">i</button></span><span class="unit"><input id="igi" type="number" inputmode="decimal" min="0" step="any" value="25.35"><span>%</span></span></label>
+<label><span class="lt">Flete por contenedor<button type="button" class="tip" data-tip="Suma de fletes en USD por cada contenedor: internacional (barco o avión), puerto a bodega y bodega a cliente (COSTEO-INT col. V + W + X). Si el Incoterm es CIF, el internacional normalmente es 0.">i</button></span><span class="unit"><input id="flete" type="number" inputmode="decimal" min="0" step="any" value="2100"><span>USD</span></span></label>
+<label><span class="lt">Incrementables por contenedor<button type="button" class="tip" data-tip="Gastos de importación en USD por contenedor, sin IGI ni flete: agente aduanal (servicios, gastos generales y honorarios), DTA, PRB, CNT, descarga manual, broker de Long Beach y costos extras (COSTEO-INT col. U + BA a BI). Referencia: unos 1,700 USD en Ensenada o Manzanillo a granel; Long Beach suma 2,800 USD de broker.">i</button></span><span class="unit"><input id="inc" type="number" inputmode="decimal" min="0" step="any" value="1738.69"><span>USD</span></span></label>
+</div></section>
+
+<section class="card"><h2>Precio</h2>
+<div class="seg" role="group" aria-label="Modo de cálculo">
+<button type="button" id="mPrice" aria-pressed="true">Tengo el precio → margen</button>
+<button type="button" id="mMargin" aria-pressed="false">Tengo el margen → precio</button>
+</div>
+<div class="row">
+<label id="lPrice"><span class="lt">Precio unitario de venta<button type="button" class="tip" data-tip="Precio por pieza en USD que se le va a cotizar al cliente (COSTEO-INT col. AC). La calculadora devuelve el margen que deja.">i</button></span><span class="unit"><input id="price" type="number" inputmode="decimal" min="0" step="any" value="0.13929"><span>USD/u</span></span></label>
+<label id="lMargin" class="hide"><span class="lt">Margen deseado<button type="button" class="tip" data-tip="Margen sobre precio de venta que se quiere obtener, en porcentaje (COSTEO-INT col. AJ). La calculadora devuelve el precio: costo ÷ (1 − margen).">i</button></span><span class="unit"><input id="margin" type="number" inputmode="decimal" max="99.9" step="any" value="25"><span>%</span></span></label>
+<label><span class="lt">Precio target cliente<button type="button" class="tip" data-tip="Opcional. Precio por pieza que el cliente espera o tiene hoy (COSTEO-INT col. J). Si lo capturas, se muestra el margen que dejaría ese precio.">i</button></span><span class="unit"><input id="target" type="number" inputmode="decimal" min="0" step="any" value=""><span>USD/u</span></span></label>
+</div>
+<input id="mode" type="hidden" value="price">
+</section>
+
+</form>
+
+<section aria-live="polite">
+<div class="card">
+<div class="k" id="kLabel">Margen</div>
+<div class="big" id="big">–</div>
+<div class="k" id="kSub">–</div>
+<div class="kpis">
+<div class="kpi"><b id="cu">–</b><span>Costo unitario puesto</span></div>
+<div class="kpi"><b id="other">–</b><span id="otherL">Precio de venta</span></div>
+<div class="kpi"><b id="ncK">–</b><span>Contenedores</span></div>
+</div>
+<div id="warn" class="warn"></div>
+<div class="bar" id="bar" aria-label="Composición del precio unitario"></div>
+<div class="keys" id="keys"></div>
+</div>
+
+<div class="card">
+<h2 class="lt">Desglose<button type="button" class="tip" data-tip="Origen de cada campo en Costeo 2026:
+• Costo proveedor: COSTEO-INT col. O, o Costos productos col. F (J/K/L: costo marítimo puesto en Ensenada / Long Beach / Manzanillo).
+• Cantidad a costear: COSTEO-INT col. H.
+• Cantidad por contenedor: Costos productos col. H.
+• IGI: COSTEO-INT col. T (%); el monto es la col. BC.
+• Flete: COSTEO-INT col. V + W + X.
+• Incrementables: COSTEO-INT col. U + BA a BI sin IGI. La col. Y es el total con flete e IGI.
+• Precio / margen: COSTEO-INT col. AC / AB; desde margen, col. AK.">i</button></h2>
+<div class="scroll"><table id="tbl">
+<thead><tr><th>Concepto</th><th>Total USD</th><th>USD/u</th></tr></thead>
+<tbody id="tb"></tbody>
+</table></div>
+<div class="acts">
+<button type="button" class="b p" id="copy">Copiar resumen</button>
+<button type="button" class="b" id="reset">Limpiar</button>
+</div>
+<details class="formula"><summary>Fórmulas</summary>Contenedores = cantidad ÷ cantidad por contenedor, redondeado hacia arriba. Costo unitario = (cantidad × costo + IGI + contenedores × (flete + incrementables)) ÷ cantidad. Margen = (precio − costo) ÷ precio. Precio desde margen = costo ÷ (1 − margen).</details>
+</div>
+</section>
+</div></main>
+<div class="pop" id="pop" role="tooltip" hidden></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const n=i=>{const v=parseFloat($(i).value);return isFinite(v)?v:0};
+const fmt=(v,d=2)=>isFinite(v)?v.toLocaleString('es-MX',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const u=v=>isFinite(v)?(Math.abs(v)<1?v.toFixed(4):fmt(v,3)):'–';
+const pct=v=>isFinite(v)?(v*100).toFixed(1)+'%':'–';
+let last=null;
+
+function setMode(m){$('mode').value=m;$('mode').dispatchEvent(new Event('input',{bubbles:true}))}
+function ui(){
+  const m=$('mode').value;
+  $('mPrice').setAttribute('aria-pressed',m==='price');
+  $('mMargin').setAttribute('aria-pressed',m==='margin');
+  $('lPrice').classList.toggle('hide',m!=='price');
+  $('lMargin').classList.toggle('hide',m!=='margin');
+}
+
+function calc(){
+  ui();
+  const q=n('qty'),pc=n('perc'),c=n('cost');
+  const nc=q>0&&pc>0?Math.ceil(q/pc):0;
+  const fill=nc?Math.round((q/pc-(nc-1))*100):0;
+  $('contN').textContent=nc?`${nc} contenedor${nc>1?'es':''}`+(fill<100?` (el último al ${fill}%)`:''):'';
+  $('ncK').textContent=nc||'–';
+  const mat=q*c,igi=mat*n('igi')/100,fr=n('flete')*nc,ix=n('inc')*nc;
+  const tinc=igi+fr+ix;
+  const cu=q>0?(tinc+mat)/q:NaN;
+  const isP=$('mode').value==='price';
+  let price,margin;
+  if(isP){price=n('price');margin=price>0?(price-cu)/price:NaN}
+  else{margin=n('margin')/100;price=margin<1?cu/(1-margin):NaN}
+
+  $('kLabel').textContent=isP?'Margen':'Precio de venta';
+  $('big').textContent=isP?pct(margin):(isFinite(price)?'$'+u(price):'–');
+  $('big').classList.toggle('neg',isP&&margin<0);
+  const profit=(price-cu)*q;
+  $('kSub').textContent=isFinite(profit)?'Utilidad del pedido: $'+fmt(profit)+' USD':'–';
+  $('cu').textContent=isFinite(cu)?'$'+u(cu):'–';
+  $('otherL').textContent=isP?'Precio de venta':'Margen';
+  $('other').textContent=isP?(isFinite(price)?'$'+u(price):'–'):pct(margin);
+
+  const t=n('target');let w='';
+  if(q<=0)w='Captura una cantidad mayor a cero.';
+  else if(pc<=0)w='Captura la cantidad por contenedor.';
+  else if(isP&&price>0&&margin<0)w='El precio no cubre el costo puesto.';
+  if(t>0&&isFinite(cu))w+=(w?' ':'')+'Al precio target ($'+u(t)+') el margen sería '+pct((t-cu)/t)+'.';
+  $('warn').textContent=w;
+
+  const per=v=>q>0?v/q:0;
+  const segs=[['Costo proveedor',c,'var(--c1)'],['IGI',per(igi),'var(--c4)'],['Flete',per(fr),'var(--c2)'],['Incrementables',per(ix),'var(--c3)'],['Margen',Math.max(0,price-cu),'var(--or)']];
+  const tot=segs.reduce((s,x)=>s+(isFinite(x[1])?Math.max(0,x[1]):0),0)||1;
+  $('bar').innerHTML=segs.map(s=>`<div style="width:${(Math.max(0,s[1])/tot*100).toFixed(2)}%;background:${s[2]}" title="${s[0]}"></div>`).join('');
+  $('keys').innerHTML=segs.map(s=>`<span><i style="background:${s[2]}"></i>${s[0]} ${isFinite(price)&&price>0?Math.round(Math.max(0,s[1])/price*100)+'%':''}</span>`).join('');
+
+  const pu=v=>q>0?u(v/q):'–';
+  const rows=[['Material (cantidad × costo)',mat],['IGI ('+fmt(n('igi'))+'%)',igi],['Flete ('+nc+' × $'+fmt(n('flete'))+')',fr],['Incrementables ('+nc+' × $'+fmt(n('inc'))+')',ix]];
+  let h=rows.map(r=>`<tr><td>${r[0]}</td><td>${fmt(r[1])}</td><td>${pu(r[1])}</td></tr>`).join('');
+  h+=`<tr class="tot"><td>Total incrementables (IGI + flete + incrementables)</td><td>${fmt(tinc)}</td><td>${pu(tinc)}</td></tr>`;
+  h+=`<tr class="tot"><td>Costo total puesto</td><td>${fmt(tinc+mat)}</td><td>${pu(tinc+mat)}</td></tr>`;
+  h+=`<tr><td>Venta total</td><td>${fmt(price*q)}</td><td>${u(price)}</td></tr>`;
+  $('tb').innerHTML=h;
+  last={desc:$('desc').value,q,pc,nc,c,igiP:n('igi'),igi,fr,ix,tinc,cu,price,margin,profit};
+}
+
+/* tooltips: hover, keyboard focus, or tap */
+const pop=$('pop');let cur=null,at=0;
+function show(b){
+  if(cur!==b)at=Date.now();cur=b;document.querySelectorAll('.tip.open').forEach(x=>x.classList.remove('open'));
+  b.classList.add('open');pop.textContent=b.dataset.tip;pop.hidden=false;
+  const r=b.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;
+  let x=Math.min(Math.max(12,r.left+r.width/2-w/2),innerWidth-w-12);
+  let y=r.top-h-8;if(y<8)y=r.bottom+8;
+  pop.style.left=x+'px';pop.style.top=y+'px';
+}
+function hide(){if(cur)cur.classList.remove('open');cur=null;pop.hidden=true}
+document.querySelectorAll('.tip').forEach(b=>{
+  b.setAttribute('aria-label','Ayuda: '+b.dataset.tip);
+  b.addEventListener('mouseenter',()=>show(b));
+  b.addEventListener('mouseleave',hide);
+  b.addEventListener('focus',()=>show(b));
+  b.addEventListener('blur',hide);
+  b.addEventListener('click',e=>{e.preventDefault();if(cur===b&&!pop.hidden){if(Date.now()-at>400)hide()}else show(b)});
+});
+addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
+addEventListener('scroll',hide,{passive:true});
+addEventListener('pointerdown',e=>{if(!e.target.closest('.tip'))hide()});
+
+$('f').addEventListener('input',calc);
+$('f').addEventListener('change',calc);
+$('f').addEventListener('submit',e=>e.preventDefault());
+$('mPrice').addEventListener('click',()=>setMode('price'));
+$('mMargin').addEventListener('click',()=>setMode('margin'));
+$('reset').addEventListener('click',()=>{for(const i of['desc','qty','perc','cost','igi','flete','inc','price','target'])$(i).value='';calc()});
+$('copy').addEventListener('click',async()=>{
+  if(!last)return;const x=last;
+  const txt=[`Costeo importación — ${x.desc||'(sin descripción)'}`,
+  `Cantidad: ${fmt(x.q,0)} | Por contenedor: ${fmt(x.pc,0)} | Contenedores: ${x.nc}`,
+  `Costo proveedor: $${u(x.c)} USD/u | IGI ${fmt(x.igiP)}%: $${fmt(x.igi)}`,
+  `Flete: $${fmt(x.fr)} | Incrementables: $${fmt(x.ix)} | Total incrementables: $${fmt(x.tinc)} USD`,
+  `Costo unitario puesto: $${u(x.cu)} USD/u`,
+  `Precio de venta: $${u(x.price)} USD/u | Margen: ${pct(x.margin)}`,
+  `Utilidad del pedido: $${fmt(x.profit)} USD`].join('\n');
+  const b=$('copy');
+  try{await navigator.clipboard.writeText(txt);b.textContent='Copiado'}catch(e){b.textContent='No se pudo copiar'}
+  setTimeout(()=>b.textContent='Copiar resumen',1800);
+});
+addEventListener('claude:export',e=>e.detail.setRows('#tbl',[...document.querySelectorAll('#tb tr')].map(r=>({Concepto:r.cells[0].textContent,'Total USD':r.cells[1]?.textContent||'','USD/u':r.cells[2]?.textContent||''}))));
+calc();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

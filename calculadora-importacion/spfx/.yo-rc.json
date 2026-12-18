@@ -1,0 +1,22 @@
+{
+  "@microsoft/generator-sharepoint": {
+    "whichFolder": "subdir",
+    "solutionName": "smartco-calculadora-importacion",
+    "environment": "spo",
+    "packageManager": "npm",
+    "useGulp": false,
+    "componentType": "webpart",
+    "template": "none",
+    "componentName": "CalculadoraImportacion",
+    "componentDescription": "Calculadora de margen importación",
+    "plusBeta": false,
+    "isCreatingSolution": true,
+    "nodeVersion": "22.23.5",
+    "sdksVersions": {},
+    "version": "1.24.2",
+    "libraryName": "smartco-calculadora-importacion",
+    "libraryId": "04a46b17-78de-46dc-872b-09998f133b7d",
+    "solutionShortDescription": "Calculadora de margen importación",
+    "skipFeatureDeployment": true
+  }
+}
