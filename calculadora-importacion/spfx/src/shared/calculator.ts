@@ -6,16 +6,20 @@ const R = 'sco-imp';
 
 const CSS = `
 @font-face{font-family:"Corporatus";src:url("data:font/otf;base64,${font}") format("opentype");font-display:swap}
-.${R}{--or:#FF6B00;--orp:#E85F00;--bg:#ECF2ED;--panel:#FAFCFA;--ink:#1F2123;--mut:#53575A;--line:rgba(83,87,90,.2);--field:#fff;--c1:#1F2123;--c2:#53575A;--c3:#9ea3a6;--c4:#ffb27a;--bad:#c4122f;--display:"Corporatus","Michroma",sans-serif;
+.${R}{color-scheme:light dark;--or:#FF6B00;--orp:#E85F00;--bg:light-dark(#ECF2ED,#151718);--panel:light-dark(#FAFCFA,#1F2123);--ink:light-dark(#1F2123,#F1F3F1);--mut:light-dark(#53575A,#A9AEB1);--line:light-dark(rgba(83,87,90,.2),rgba(220,225,228,.14));--field:light-dark(#fff,#151718);--c1:light-dark(#1F2123,#F1F3F1);--c2:light-dark(#53575A,#A9AEB1);--c3:light-dark(#9ea3a6,#5f6467);--c4:#ffb27a;--bad:light-dark(#c4122f,#ff6b81);--display:"Corporatus","Michroma",sans-serif;
   container-type:inline-size;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans","Segoe UI",system-ui,sans-serif;border-radius:12px;overflow:hidden}
+.${R}[data-mode=light]{color-scheme:light}.${R}[data-mode=dark]{color-scheme:dark}
 .${R} *{box-sizing:border-box;min-width:0}
 .${R} [hidden],.${R} .hide{display:none!important}
 .${R} h1,.${R} h2{line-height:1.1;margin:0;font-weight:800;color:var(--ink)}
 .${R} .top{background:#FAFCFA;border-bottom:3px solid var(--or);padding:18px 20px}
 .${R} .brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
 .${R} .brand img{height:42px;width:auto;max-width:60%}
-.${R} .top h1{font-family:var(--display);font-weight:400;font-size:clamp(18px,2.4vw,26px);flex:1 1 300px}
-.${R} .top p{margin:0;flex-basis:100%;font-size:14px;color:var(--mut)}
+.${R} .top h1{color:#1F2123;font-family:var(--display);font-weight:400;font-size:clamp(18px,2.4vw,26px);flex:1 1 300px}
+.${R} .top p{margin:0;flex-basis:100%;font-size:14px;color:#53575A}
+.${R} .units{display:flex;border:1px solid rgba(83,87,90,.3);border-radius:99px;overflow:hidden}
+.${R} .units button{border:0;background:transparent;color:#53575A;font:800 14px "Nunito Sans","Segoe UI",sans-serif;padding:8px 14px;min-height:40px;cursor:pointer;margin:0}
+.${R} .units button[aria-pressed=true]{background:#1F2123;color:#fff}
 .${R} :focus-visible{outline:3px solid var(--or);outline-offset:2px}
 .${R} main{padding:20px}
 .${R} .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;align-items:start}
@@ -36,7 +40,7 @@ const CSS = `
 .${R}-pop[hidden]{display:none}
 .${R} .seg{display:flex;border:1px solid var(--line);border-radius:99px;padding:3px;gap:3px;background:var(--field);margin-bottom:12px}
 .${R} .seg button{flex:1;min-height:40px;border:0;border-radius:99px;background:transparent;color:var(--mut);font:800 14px "Nunito Sans","Segoe UI",sans-serif;cursor:pointer}
-.${R} .seg button[aria-pressed=true]{background:#1F2123;color:#fff}
+.${R} .seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
 .${R} .big{font:400 clamp(40px,6.4vw,64px)/1 var(--display);color:var(--or);white-space:nowrap;margin:8px 0 6px}
 .${R} .big.neg{color:var(--bad)}
 .${R} .k{font-size:14px;color:var(--mut);font-weight:600}
@@ -89,6 +93,7 @@ const HTML = `
 <header class="top"><div class="brand">
 <img src="data:image/webp;base64,${logo}" alt="SmartCo Packaging" width="553" height="140">
 <h1>Calculadora de margen importaci\u00f3n</h1>
+<div class="units" role="group" aria-label="Tema"><button type="button" data-th="light" aria-pressed="false">Claro</button><button type="button" data-th="dark" aria-pressed="false">Oscuro</button></div>
 <p>Costo puesto con IGI, flete e incrementables por contenedor, y el margen o precio de venta resultante. Basada en la hoja COSTEO-INT de Costeo 2026.</p>
 </div></header>
 <main><div class="grid">
@@ -168,7 +173,11 @@ function ensureStyles(): void {
   }
 }
 
-export function mountCalculator(host: HTMLElement): () => void {
+export type Theme = 'auto' | 'light' | 'dark';
+export interface ICalcOptions { theme?: Theme }
+const THEME_KEY = 'sco-imp-theme';
+
+export function mountCalculator(host: HTMLElement, opts: ICalcOptions = {}): { dispose: () => void; setDefaultTheme: (t: Theme) => void } {
   ensureStyles();
   const root = document.createElement('div');
   root.className = R;
@@ -179,6 +188,24 @@ export function mountCalculator(host: HTMLElement): () => void {
   pop.setAttribute('role', 'tooltip');
   pop.hidden = true;
   document.body.appendChild(pop);
+
+  // Theme: the user's choice (stored) wins over the page default set in the web part pane; 'auto' follows the system.
+  let defTheme: Theme = opts.theme || 'auto';
+  const stored = (): Theme | null => { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : null; } catch { return null; } };
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : undefined;
+  const applyTheme = (): void => {
+    const th = stored() || defTheme;
+    if (th === 'auto') root.removeAttribute('data-mode'); else root.setAttribute('data-mode', th);
+    const eff = th === 'auto' ? (mq && mq.matches ? 'dark' : 'light') : th;
+    root.querySelectorAll('[data-th]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.th === eff)));
+  };
+  root.querySelectorAll('[data-th]').forEach(b => b.addEventListener('click', () => {
+    try { localStorage.setItem(THEME_KEY, (b as HTMLElement).dataset.th || 'light'); } catch { /* sin almacenamiento */ }
+    applyTheme();
+  }));
+  const onScheme = (): void => applyTheme();
+  if (mq && mq.addEventListener) mq.addEventListener('change', onScheme);
+  applyTheme();
 
   const inp = (k: string): HTMLInputElement => root.querySelector(`[data-k="${k}"]`) as HTMLInputElement;
   const out = (k: string): HTMLElement => root.querySelector(`[data-o="${k}"]`) as HTMLElement;
@@ -301,11 +328,15 @@ export function mountCalculator(host: HTMLElement): () => void {
 
   calc();
 
-  return () => {
+  return {
+    setDefaultTheme: (t: Theme): void => { defTheme = t; applyTheme(); },
+    dispose: (): void => {
+    if (mq && mq.removeEventListener) mq.removeEventListener('change', onScheme);
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('scroll', hide, true);
     document.removeEventListener('pointerdown', onDown);
     pop.remove();
     root.remove();
+    }
   };
 }

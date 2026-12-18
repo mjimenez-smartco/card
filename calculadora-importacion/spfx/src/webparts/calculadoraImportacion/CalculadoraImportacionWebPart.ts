@@ -1,20 +1,24 @@
 import { Version } from '@microsoft/sp-core-library';
-import type { IPropertyPaneConfiguration } from '@microsoft/sp-property-pane';
+import { type IPropertyPaneConfiguration, PropertyPaneDropdown } from '@microsoft/sp-property-pane';
 import { BaseClientSideWebPart } from '@microsoft/sp-webpart-base';
-import { mountCalculator } from '../../shared/calculator';
+import { mountCalculator, type Theme } from '../../shared/calculator';
+import * as strings from 'CalculadoraImportacionWebPartStrings';
 
-export interface ICalculadoraImportacionWebPartProps {}
+export interface ICalculadoraImportacionWebPartProps {
+  theme: Theme;
+}
 
 export default class CalculadoraImportacionWebPart extends BaseClientSideWebPart<ICalculadoraImportacionWebPartProps> {
-  private _dispose: (() => void) | undefined;
+  private _app: ReturnType<typeof mountCalculator> | undefined;
 
   public render(): void {
-    if (this._dispose) return;
-    this._dispose = mountCalculator(this.domElement);
+    const theme = this.properties.theme || 'auto';
+    if (this._app) { this._app.setDefaultTheme(theme); return; }
+    this._app = mountCalculator(this.domElement, { theme });
   }
 
   protected onDispose(): void {
-    if (this._dispose) this._dispose();
+    if (this._app) this._app.dispose();
   }
 
   protected get dataVersion(): Version {
@@ -22,6 +26,22 @@ export default class CalculadoraImportacionWebPart extends BaseClientSideWebPart
   }
 
   protected getPropertyPaneConfiguration(): IPropertyPaneConfiguration {
-    return { pages: [] };
+    return {
+      pages: [{
+        header: { description: strings.PropertyPaneDescription },
+        groups: [{
+          groupName: 'Apariencia',
+          groupFields: [PropertyPaneDropdown('theme', {
+            label: 'Tema predeterminado',
+            options: [
+              { key: 'auto', text: 'Automático (según el sistema)' },
+              { key: 'light', text: 'Claro' },
+              { key: 'dark', text: 'Oscuro' }
+            ],
+            selectedKey: 'auto'
+          })]
+        }]
+      }]
+    };
   }
 }
