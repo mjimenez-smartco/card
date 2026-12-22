@@ -8,7 +8,8 @@ comparación, y parámetros compartidos en listas de SharePoint.
 
 1. Sube `smartco-calculadora-papel.sppkg` al App Catalog del tenant (o del sitio) y elige **Habilitar esta app y agregarla a todos los sitios** (despliegue en todo el tenant).
 2. En una página moderna: **Editar → + → SmartCo → Calculadora de combinaciones de papel**. Se ve mejor en una sección de una columna, ancho completo.
-3. Opcional, en el panel de propiedades: **Tema predeterminado** (Automático, Claro u Oscuro; cada usuario puede cambiarlo con el botón Claro/Oscuro de la app) y **Sitio de las listas**, la URL del sitio que guarda las listas. Si se deja vacío, se usa el sitio de la página. Así varias páginas pueden compartir los mismos parámetros.
+3. Botón **Exportar PDF**: elige secciones (estiba, inverso, búsqueda, combinación, comparación, parámetros) y datos del encabezado; descarga el reporte.
+4. Opcional, en el panel de propiedades: **Tema predeterminado** (Automático, Claro u Oscuro; cada usuario puede cambiarlo con el botón Claro/Oscuro de la app) y **Sitio de las listas**, la URL del sitio que guarda las listas. Si se deja vacío, se usa el sitio de la página. Así varias páginas pueden compartir los mismos parámetros.
 
 ## Listas
 

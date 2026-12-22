@@ -94,7 +94,7 @@ js = js[:ds_start] + "const DS=opts.ds;" + js[ds_end:]
 # Parameters always start from the shared list in SharePoint; no local drafts across sessions.
 js = js.replace('let P=store("pc-params3"),shared=null;', "let P=null,shared=null;")
 js = js.replace('const save=()=>{store("pc-params3",P);', "const save=()=>{")
-assert "document." not in js.replace("document.createElement", ""), "unscoped document access left"
+assert "document." not in re.sub(r"document\.(createElementNS|createElement|head|body)", "", js), "unscoped document access left"
 
 ts = f"""/* eslint-disable */
 // @ts-nocheck
@@ -110,7 +110,7 @@ export interface ICalcDataSource {{
 export const CSS: string = {json.dumps(fonts + css_out)};
 export const MARKUP: string = {json.dumps(body)};
 
-export function mount(root: HTMLElement, opts: {{ ds: ICalcDataSource; theme?: "auto" | "light" | "dark" }}): void {{
+export function mount(root: HTMLElement, opts: {{ ds: ICalcDataSource; theme?: "auto" | "light" | "dark"; pdf?: () => Promise<any> }}): void {{
 {js}
 }}
 """

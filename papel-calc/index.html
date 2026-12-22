@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Calculadora de combinaciones de papel</title>
-<meta name="claude:search" content="Calculadora para cartón corrugado: parte del patrón de estiba (sencilla o doble estiba en camión, con límite de altura) y factor de seguridad para obtener el BCT requerido, busca combinaciones de papel que lo cumplen, calcula ECT y BCT (McKee) por perímetro y compara combinaciones. Catálogo de papeles con orígenes sincronizable con una lista, unidades in/mm y lbf/kgf, dibujos de tarimas dentro del camión y del corte del cartón.">
+<meta name="claude:search" content="Calculadora para cartón corrugado: parte del patrón de estiba (sencilla o doble estiba en camión, con límite de altura) y factor de seguridad para obtener el BCT requerido, busca combinaciones de papel que lo cumplen, calcula ECT y BCT (McKee) por perímetro y compara combinaciones. Catálogo de papeles con orígenes sincronizable con una lista, unidades in/mm y lbf/kgf, tema claro u oscuro, dibujos de tarimas dentro del camión y del corte del cartón, y exportación de un reporte PDF con las secciones elegidas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
 <style>
@@ -48,7 +48,7 @@ main{padding:20px max(4vw,16px) 40px;max-width:1280px;margin:0 auto}
 .card h3{font-size:16px;margin:16px 0 8px}
 label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:12px}
-input,select{width:100%;font:16px "Nunito Sans",sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+input,select,textarea{width:100%;font:16px "Nunito Sans",sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
 input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--or);vertical-align:middle;margin:0 8px 0 0;flex:none}
 .chk{display:flex;align-items:center;color:var(--ink);font-size:15px;min-height:36px;margin:0}
 .b{font:800 15px "Nunito Sans",sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer}
@@ -103,6 +103,18 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--ok)}
 .dot.pend{background:var(--or)}
 .dot.off{background:var(--mut)}
+dialog.rep{border:0;border-radius:14px;padding:0;width:min(580px,calc(100% - 24px));max-height:calc(100% - 24px);background:var(--panel);color:var(--ink);box-shadow:0 24px 64px rgba(0,0,0,.35)}
+dialog.rep::backdrop{background:rgba(20,22,24,.55)}
+.rep .in{padding:20px;overflow:auto}
+.rep h2{font-size:20px;margin-bottom:4px}
+.rep .opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 4px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.rep .opt label{margin:0}
+.rep .opt small{grid-column:2;color:var(--mut);font-size:13px}
+.rep .opt.off{opacity:.55}
+.rep textarea{min-height:70px;resize:vertical}
+.rep .foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center;margin-top:14px}
+.rep .foot p{margin:0 auto 0 0;font-size:14px;color:var(--mut)}
+#pdf-stage{position:fixed;left:-10000px;top:0;visibility:hidden;pointer-events:none}
 @media(max-width:520px){.ly{grid-template-columns:5.5em minmax(0,1.4fr) minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
 </style>
@@ -115,6 +127,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="tg">
       <div class="units" role="group" aria-label="Unidades de longitud"><button id="u-in" aria-pressed="true">in</button><button id="u-mm" aria-pressed="false">mm</button></div>
       <div class="units" role="group" aria-label="Unidades de BCT"><button id="f-lbf" aria-pressed="true">lbf</button><button id="f-kgf" aria-pressed="false">kgf</button></div>
+      <button class="b p s" id="pdf-open" style="min-height:40px">Exportar PDF</button>
       <div class="units" role="group" aria-label="Tema"><button id="th-light" aria-pressed="false">Claro</button><button id="th-dark" aria-pressed="false">Oscuro</button></div>
     </div>
   </div>
@@ -279,6 +292,25 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   </div>
 </section>
 </main>
+<dialog class="rep" id="pdf-dlg" aria-labelledby="pdf-h">
+  <div class="in">
+    <h2 id="pdf-h">Exportar reporte PDF</h2>
+    <p class="note" style="margin:0 0 8px">Elige las secciones a incluir. Se usan las unidades activas (longitud y BCT).</p>
+    <div id="pdf-opts"></div>
+    <h3 style="font-size:16px;margin:14px 0 8px">Datos del reporte</h3>
+    <div class="row">
+      <div><label for="pdf-proj">Proyecto / No. de parte</label><input id="pdf-proj" maxlength="80"></div>
+      <div><label for="pdf-cli">Cliente</label><input id="pdf-cli" maxlength="80"></div>
+    </div>
+    <div class="row">
+      <div><label for="pdf-by">Elaborado por</label><input id="pdf-by" maxlength="60"></div>
+      <div><label for="pdf-rows">Filas de búsqueda</label><select id="pdf-rows"><option>10</option><option selected>25</option><option>50</option><option>150</option></select></div>
+    </div>
+    <div><label for="pdf-notes">Notas</label><textarea id="pdf-notes" maxlength="1200"></textarea></div>
+    <div class="foot"><p id="pdf-msg" role="status"></p><button class="b" id="pdf-cancel" type="button">Cancelar</button><button class="b p" id="pdf-go" type="button">Generar PDF</button></div>
+  </div>
+</dialog>
+<div id="pdf-stage" aria-hidden="true"></div>
 <script>
 {
 const LB=4.88242764,KG=0.45359237;
@@ -358,7 +390,7 @@ function refresh(){calcE();if(tab=="buscar"){renderLink();if(results.length)rend
 // Stacking
 $("sf-pre").innerHTML=[5,6,9,10].map(v=>`<button class="b s" data-v="${v}">FS ${v}</button>`).join("");
 $("sf-pre").onclick=e=>{if(e.target.dataset.v){$("e-sf").value=e.target.dataset.v;linked=true;calcE()}};
-let linked=false,S=null;
+let linked=false,S=null,INV=null;
 ["e-w","e-n","e-sf","e-self","e-dbl","e-pw","e-cpl","e-bh","e-ph","e-th"].forEach(id=>$(id).addEventListener("input",()=>{linked=true;calcE()}));
 $("e-fromc").onclick=()=>{calcC();FRC.avail=lastC.B;save();syncInputs();calcE()};
 function stackModel(n){ // load on bottom box (kg) for n boxes high
@@ -391,6 +423,7 @@ function calcInv(){
   nB=Math.max(0,nB);const nMax=Math.max(0,Math.min(nB,s.nH)),lim=nB<=s.nH?"BCT":"altura del camión";
   const k=s.self?s.n:s.n-1,extra=s.dbl?s.pw/s.cpl:0,mult=k+(s.dbl?s.n:0);
   const wMax=mult>0?(maxLoad-extra)/mult:Infinity,sfEff=s.load>0?av/s.load:Infinity,ok=av>=s.req*KG;
+  INV={av,nB,nMax,lim,wMax,sfEff,ok,dH:(nMax-s.n)*LEN.boxH};
   $("e-inv").innerHTML=`<div class="kpis"><div class="kpi"><span>Máx. cajas de alto</span><b>${f(nMax)}</b></div><div class="kpi"><span>Por BCT / por altura</span><b>${f(nB)} / ${f(Math.max(s.nH,0))}</b></div><div class="kpi"><span>Máx. peso por caja (${s.n} de alto)</span><b>${isFinite(wMax)?f(Math.max(wMax,0),1)+" kg":"–"}</b></div><div class="kpi"><span>FS efectivo</span><b>${isFinite(sfEff)?f(sfEff,2):"–"}</b></div></div><div class="verdict"><span class="pill ${ok?"ok":"bad"}">${ok?"Cumple":"No cumple"}</span> ${ok?"+":""}${f((av/(s.req*KG)-1)*100,1)}% vs requerido (${bTxt(s.req)})</div>`;
   drawTruck($("invsvg"),[{n:s.n,lab:"Actual"},{n:nMax,lab:"Máximo"}]);
   const dH=(nMax-s.n)*LEN.boxH;
@@ -508,8 +541,8 @@ function calcC(){
   $("r-form").textContent=`BCT = ${P.k} × ${f(b.ect,2)} lb/in × √(${f(b.cal,3)} in × ${f(Z,2)} in) = ${f(B)} lbf = ${f(B*KG)} kgf`;
   drawBoard();
 }
-function drawBoard(){
-  const s=$("board"),W=s.clientWidth,H=s.clientHeight;if(!W||tab!="calc")return;
+function drawBoard(sv){
+  const main=!sv,s=sv||$("board"),W=s.clientWidth,H=s.clientHeight;if(!W||(main&&tab!="calc"))return;
   const st=struct(cur.fl);
   const col=g=>!P.grades[g]?"var(--mut)":P.grades[g].wh?"var(--white)":isM(g)&&!isL(g)?"var(--kraft2)":"var(--kraft)";
   const lt=7,pad=14,walls=st.filter(x=>x[0]=="m");
@@ -519,10 +552,10 @@ function drawBoard(){
     if(x[0]=="l"){out+=`<rect x="0" y="${y}" width="${W}" height="${lt}" rx="2" fill="${col(L.g)}" stroke="var(--ink)" stroke-opacity=".35"/>`;y+=lt}
     else{const h=avail*hs[wi++]/tot,p=per[x[1]]*(h/40+.6);let d="";for(let xx=0;xx<=W;xx+=2)d+=(xx?"L":"M")+xx+" "+(y+h/2-Math.sin(xx/p*2*Math.PI)*(h/2-1)).toFixed(1);
       out+=`<path d="${d}" fill="none" stroke="${col(L.g)}" stroke-width="${Math.max(2,lbOf(+L.w)/12)}"/>`;y+=h}});
-  s.innerHTML=out;
+  s.innerHTML=out;if(!main)return;
   $("board-leg").innerHTML=st.map((x,i)=>{const L=cur.layers[i];return `<span><i style="background:${col(L.g)}"></i>${posName(cur.fl,i)}: ${esc(gname(L.g))} ${f(lbOf(+L.w),1)} lb (${f(lbOf(+L.w)*LB)} g/m²)</span>`}).join("");
 }
-const roB=new ResizeObserver(drawBoard);roB.observe($("boardfig"));
+const roB=new ResizeObserver(()=>drawBoard());roB.observe($("boardfig"));
 $("c-add").onclick=()=>{comp.push({fl:cur.fl,layers:cur.layers.map(x=>({...x}))});save();updN();$("c-add").textContent="Agregada ✓";setTimeout(()=>$("c-add").textContent="Agregar a comparación",1200)};
 $("c-toest").onclick=()=>{FRC.avail=lastC.B;save();syncInputs();show("estiba")};
 // Compare
@@ -569,6 +602,143 @@ $("p-reset").onclick=()=>{P=clone(DEF);paramsChanged();renderParams()};
 const spErr=e=>{syncStatus("Error con SharePoint: "+((e&&e.message)||e));$("sp-push").disabled=false};
 $("sp-push").onclick=async()=>{syncStatus("Sincronizando…");try{await DS.save(clone(P));shared=clone(P);syncStatus()}catch(e){spErr(e)}};
 $("sp-pull").onclick=async()=>{syncStatus("Leyendo la lista…");try{shared=await DS.load(DEF);P=clone(shared);paramsChanged();renderParams()}catch(e){spErr(e)}};
+// PDF report
+const PDFLIB=["https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js","https://cdn.jsdelivr.net/npm/svg2pdf.js@2.9.0/dist/svg2pdf.umd.min.js"];
+const loadScript=src=>new Promise((ok,ko)=>{const el=document.createElement("script");el.src=src;el.onload=ok;el.onerror=()=>ko(new Error("No se pudo cargar la librería de PDF"));document.head.appendChild(el)});
+async function pdfLibs(){
+  if(typeof opts!=="undefined"&&opts.pdf)return opts.pdf();
+  if(!(window.jspdf&&window.jspdf.jsPDF))await loadScript(PDFLIB[0]);
+  if(!window.jspdf.jsPDF.API.svg)await loadScript(PDFLIB[1]);
+  return window.jspdf.jsPDF}
+const REP=[
+  {id:"estiba",t:"Estiba: BCT requerido",d:"Datos de carga, tarima y camión, BCT requerido y dibujo de la estiba."},
+  {id:"inv",t:"Inverso: BCT disponible",d:"Máximo de cajas de alto, peso máximo por caja, FS efectivo y altura actual vs máxima."},
+  {id:"search",t:"Búsqueda de combinaciones",d:"Criterios y combinaciones que cumplen.",need:()=>lastQ&&results.length,why:"Ejecuta una búsqueda primero."},
+  {id:"calc",t:"Combinación",d:"Papeles por capa, ECT, BCT, gramaje y corte del cartón."},
+  {id:"comp",t:"Comparación",d:"Tabla comparativa de las combinaciones guardadas.",need:()=>comp.length,why:"Agrega combinaciones a la comparación."},
+  {id:"params",t:"Parámetros usados",d:"Papeles y orígenes, RCT, take-up, calibres y constante McKee.",def:false}];
+let repSel=Object.assign({},store("pc-rep")||{});
+const repMeta=store("pc-repmeta")||{};
+["proj","cli","by","notes"].forEach(k=>{if(repMeta[k])$("pdf-"+k).value=repMeta[k]});
+function openReport(){
+  calcE();calcC();
+  $("pdf-opts").innerHTML=REP.map(r=>{const av=!r.need||r.need(),on=av&&(repSel[r.id]!=null?repSel[r.id]:r.def!==false);
+    return `<div class="opt${av?"":" off"}"><input type="checkbox" id="rp-${r.id}"${on?" checked":""}${av?"":" disabled"}><label class="chk" for="rp-${r.id}">${r.t}</label><small>${av?r.d:r.why}</small></div>`}).join("");
+  $("pdf-msg").textContent="";$("pdf-go").disabled=false;
+  const dl=$("pdf-dlg");if(dl.showModal)dl.showModal();else dl.setAttribute("open","")}
+$("pdf-open").onclick=openReport;
+$("pdf-cancel").onclick=()=>$("pdf-dlg").close();
+$("pdf-go").onclick=async()=>{
+  const sel={};REP.forEach(r=>{const c=$("rp-"+r.id);sel[r.id]=!!(c&&c.checked&&!c.disabled);repSel[r.id]=c&&!c.disabled?c.checked:repSel[r.id]});store("pc-rep",repSel);
+  const meta={};["proj","cli","by","notes"].forEach(k=>meta[k]=$("pdf-"+k).value.trim());store("pc-repmeta",meta);
+  if(!REP.some(r=>sel[r.id])){$("pdf-msg").textContent="Elige al menos una sección.";return}
+  $("pdf-go").disabled=true;$("pdf-msg").textContent="Generando…";
+  try{const r=await buildReport(sel,meta,+$("pdf-rows").value||25);
+    await saveFile(r.name,r.blob);$("pdf-msg").textContent="Listo: "+r.name;setTimeout(()=>{if($("pdf-dlg").open)$("pdf-dlg").close()},900)}
+  catch(e){$("pdf-msg").textContent=e&&e.code=="declined"?"Descarga cancelada.":"No se pudo generar: "+((e&&e.message)||e);console.error(e)}
+  finally{$("pdf-go").disabled=false}};
+async function saveFile(name,blob){
+  const cl=window.claude;
+  if(cl&&cl.use){const d=await cl.use("downloads");if(d){await d.save({filename:name,data:blob});return}}
+  const a=document.createElement("a"),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.rel="noopener";a.style.display="none";
+  root_append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},4000)}
+function root_append(el){($("pdf-stage")||document.body).appendChild(el)}
+const PDFC={"--or":"#FF6B00","--orp":"#E85F00","--ink":"#1F2123","--mut":"#53575A","--kraft":"#c49a6c","--kraft2":"#e3cba3","--white":"#efeee6","--wood":"#8b6a48","--panel":"#FFFFFF","--bg":"#ECF2ED","--bad":"#c4122f","--ok":"#11804a","--line":"#d4d8da"};
+const pdfT=x=>String(x).replace(/≥/g,">=").replace(/≤/g,"<=").replace(/Δ\s?/g,"Dif. ").replace(/√/g,"raíz").replace(/→/g,"->").replace(/[−–—]/g,"-").replace(/…/g,"...").replace(/[“”«»]/g,'"').replace(/[‘’]/g,"'").replace(/Σ/g,"suma").replace(/ /g," ");
+function svgFor(draw,w,h){
+  const st=$("pdf-stage");st.innerHTML="";
+  const sv=document.createElementNS("http://www.w3.org/2000/svg","svg");sv.style.width=w+"px";sv.style.height=h+"px";sv.style.display="block";st.appendChild(sv);
+  draw(sv);
+  let src=sv.innerHTML.replace(/var\((--[a-z0-9]+)\)/g,(m,v)=>PDFC[v]||"#000");
+  const doc=new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${src}</svg>`,"image/svg+xml").documentElement;
+  doc.querySelectorAll("text").forEach(t=>{const mut=t.getAttribute("class")=="m",sty=t.getAttribute("style")||"",fm=/fill:\s*([^;]+)/.exec(sty);
+    t.removeAttribute("class");t.removeAttribute("style");t.setAttribute("font-family","helvetica");t.setAttribute("font-size","12");
+    t.setAttribute("font-weight",mut?"normal":"bold");t.setAttribute("fill",fm?fm[1].trim():mut?PDFC["--mut"]:PDFC["--ink"]);t.textContent=pdfT(t.textContent)});
+  st.innerHTML="";st.appendChild(doc);return doc}
+function logoPng(){try{const im=document.querySelector(".brand img");if(!im||!im.naturalWidth)return null;const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext("2d").drawImage(im,0,0);return{d:c.toDataURL("image/png"),w:im.naturalWidth,h:im.naturalHeight}}catch(e){return null}}
+async function buildReport(sel,meta,nRows){
+  const JsPDF=await pdfLibs();
+  const doc=new JsPDF({unit:"mm",format:"letter"});
+  const PW=215.9,PH=279.4,M=15,CW=PW-2*M;let y=M;
+  const C={or:[255,107,0],ink:[31,33,35],mut:[83,87,90],zebra:[241,245,241],line:[212,216,218],ok:[17,128,74],bad:[196,18,47]};
+  const tc=c=>doc.setTextColor(c[0],c[1],c[2]);
+  const font=(sz,b)=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(sz)};
+  const need=h=>{if(y+h>PH-M-6){doc.addPage();y=M}};
+  const h2=(t,keep=45)=>{need(keep+12);y+=3;font(14,1);tc(C.ink);doc.text(pdfT(t),M,y);doc.setDrawColor(C.or[0],C.or[1],C.or[2]);doc.setLineWidth(.8);doc.line(M,y+2,M+22,y+2);y+=8};
+  const h3=t=>{need(10);font(10.5,1);tc(C.ink);doc.text(pdfT(t),M,y);y+=5};
+  const para=(t,sz=9.5,c=C.ink)=>{font(sz,0);tc(c);doc.splitTextToSize(pdfT(t),CW).forEach(l=>{need(sz*.45);doc.text(l,M,y);y+=sz*.45});y+=1.5};
+  const kv=(pairs,cols=3)=>{const w=CW/cols;for(let i=0;i<pairs.length;i+=cols){need(11);let rh=10;
+      pairs.slice(i,i+cols).forEach((p,j)=>{const x=M+j*w;font(8,0);tc(C.mut);doc.text(pdfT(p[0]),x,y);font(p[2]?13:10.5,1);tc(p[2]||C.ink);
+        const ls=doc.splitTextToSize(pdfT(p[1]),w-3);doc.text(ls,x,y+(p[2]?5.6:4.8));rh=Math.max(rh,6+ls.length*4.6)});y+=rh}y+=1};
+  const table=(head,rows,o={})=>{const ws=o.w||head.map(()=>1),tw=ws.reduce((a,b)=>a+b,0),W=ws.map(v=>v/tw*CW),al=o.al||head.map((_,i)=>i?"r":"l"),fs=o.fs||8.5;
+    const drawHead=()=>{font(fs,1);tc(C.mut);let x=M;const hl=head.map((h,i)=>doc.splitTextToSize(pdfT(h),W[i]-3)),hh=Math.max(...hl.map(l=>l.length))*fs*.42+3;
+      head.forEach((h,i)=>{doc.text(hl[i],al[i]=="r"?x+W[i]-1.5:al[i]=="c"?x+W[i]/2:x+1.5,y+fs*.42,{align:al[i]=="r"?"right":al[i]=="c"?"center":"left"});x+=W[i]});
+      y+=hh;doc.setDrawColor(C.ink[0],C.ink[1],C.ink[2]);doc.setLineWidth(.3);doc.line(M,y-1.2,M+CW,y-1.2)};
+    const est=rows.length*(fs*.42+2.6)*1.3+10;need(o.keep&&est<PH-2*M-20?est:16);drawHead();
+    rows.forEach((r,ri)=>{font(fs,0);const ls=r.map((c,i)=>doc.splitTextToSize(pdfT(c==null?"":c),W[i]-3)),rh=Math.max(...ls.map(l=>l.length))*fs*.42+2.6;
+      if(y+rh>PH-M-6){doc.addPage();y=M;drawHead()}
+      if(ri%2==0){doc.setFillColor(C.zebra[0],C.zebra[1],C.zebra[2]);doc.rect(M,y-1.2,CW,rh,"F")}
+      let x=M;r.forEach((c,i)=>{const b=o.bold&&o.bold(ri,i);font(fs,b||(o.firstBold&&i==0));tc(o.color&&o.color(ri,i)||C.ink);
+        doc.text(ls[i],al[i]=="r"?x+W[i]-1.5:al[i]=="c"?x+W[i]/2:x+1.5,y+fs*.36,{align:al[i]=="r"?"right":al[i]=="c"?"center":"left"});x+=W[i]});
+      y+=rh});
+    y+=4};
+  const fig=async(draw,wpx,hpx,wmm)=>{const hmm=wmm*hpx/wpx;need(hmm+3);const el=svgFor(draw,wpx,hpx);await doc.svg(el,{x:M+(CW-wmm)/2,y,width:wmm,height:hmm});$("pdf-stage").innerHTML="";y+=hmm+4};
+  const yesNo=v=>v?"Sí":"No";
+  // Header
+  const lg=logoPng();if(lg){const h=11;doc.addImage(lg.d,"PNG",M,y,h*lg.w/lg.h,h)}
+  font(8.5,0);tc(C.mut);const now=new Date();
+  doc.text(pdfT(now.toLocaleDateString("es-MX",{year:"numeric",month:"long",day:"numeric"})+" · "+now.toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})),M+CW,y+4,{align:"right"});
+  y+=18;font(18,1);tc(C.ink);doc.text("Reporte de análisis de combinaciones de papel",M,y);y+=3;
+  doc.setDrawColor(C.or[0],C.or[1],C.or[2]);doc.setLineWidth(1.2);doc.line(M,y,M+CW,y);y+=7;
+  const mp=[];if(meta.proj)mp.push(["Proyecto / No. de parte",meta.proj]);if(meta.cli)mp.push(["Cliente",meta.cli]);if(meta.by)mp.push(["Elaborado por",meta.by]);
+  mp.push(["Unidades",(U=="in"?"pulgadas":"milímetros")+" · BCT en "+BU]);kv(mp,Math.min(4,mp.length));
+  if(meta.notes){h3("Notas");para(meta.notes)}
+  // Estiba
+  if(sel.estiba){const s=S;h2("Estiba: BCT requerido");
+    const inp=[["Peso por caja",f(s.w,2)+" kg"],["Cajas de alto",f(s.n)],["Factor de seguridad",f(s.sf,1)],["Incluye caja inferior",yesNo(s.self)],["Altura de caja",lenTxt(LEN.boxH)],["Altura de tarima",lenTxt(LEN.palH)],["Altura interior camión",lenTxt(LEN.truckH)],["Doble estiba",yesNo(s.dbl)]];
+    if(s.dbl)inp.push(["Peso tarima",f(s.pw)+" kg"],["Cajas por cama",f(s.cpl)]);
+    kv(inp,4);const fits=s.tot<=LEN.truckH+1e-9;
+    kv([["BCT requerido",bTxt(s.req),C.or],["Carga caja inferior",bTxt(s.load/KG)],["En newtons",f(s.load*s.sf*9.80665)+" N"],["Altura tarima",lenTxt(s.palH)],[s.dbl?"Altura doble estiba":"Altura total",lenTxt(s.tot)],["Cabe en el camión",fits?"Sí, holgura "+lenTxt(LEN.truckH-s.tot):"No, excede "+lenTxt(s.tot-LEN.truckH),fits?C.ok:C.bad]],3);
+    para($("e-form").textContent,8.5,C.mut);
+    await fig(sv=>drawTruck(sv,[{n:s.n,lab:"Actual"}]),560,380,120)}
+  if(sel.inv){const s=S,v=INV;h2("Inverso: con un BCT disponible");
+    kv([["BCT disponible",bTxt(FRC.avail),C.or],["Máx. cajas de alto",f(v.nMax)+" (limita: "+v.lim+")"],["Por BCT / por altura",f(v.nB)+" / "+f(Math.max(s.nH,0))],["Máx. peso por caja ("+s.n+" de alto)",isFinite(v.wMax)?f(Math.max(v.wMax,0),1)+" kg":"-"],["FS efectivo",isFinite(v.sfEff)?f(v.sfEff,2):"-"],["Contra el requerido",(v.ok?"Cumple, +":"No cumple, ")+f((v.av/(s.req*KG)-1)*100,1)+"% ("+bTxt(s.req)+")",v.ok?C.ok:C.bad]],3);
+    para($("e-invnote").textContent,8.5,C.mut);
+    await fig(sv=>drawTruck(sv,[{n:s.n,lab:"Actual"},{n:v.nMax,lab:"Máximo"}]),640,380,140)}
+  if(sel.search&&lastQ&&results.length){const q=lastQ;h2("Búsqueda de combinaciones");
+    const al=Object.keys(P.grades).filter(g=>{const c=$("sg-"+g);return c&&c.checked}).map(gname).join(", ");
+    const fl=[$("s-white").checked&&"liner exterior blanco",$("s-mbl").checked&&"mediums como liner",$("s-sym").checked&&"liners iguales",$("s-cap").checked&&"medium no más pesado que el liner más ligero"].filter(Boolean).join("; ")||"ninguno";
+    kv([["BCT objetivo",bTxt(q.tgt),C.or],["Rango aceptado","+"+f(q.minP)+"% a "+(isFinite(q.mx)?"+"+f(+q.maxS)+"%":"sin límite")],["Flauta",q.fl],["Perímetro",lenTxt(q.Z)],["ECT necesario",f(q.eLo,1)+" a "+(isFinite(q.eHi)?f(q.eHi,1):"sin límite")+" lb/in"],["Combinaciones que cumplen",f(q.count)]],3);
+    para("Papeles permitidos: "+al+". Filtros: "+fl+". Orden: "+($("s-sort").value=="gsm"?"menor gramaje":"más cercano al objetivo")+".",8.5,C.mut);
+    const rr=results.slice(0,nRows);
+    table(["#","Combinación (lb/MSF)","ECT lb/in","BCT "+BU,"vs objetivo","g/m²"],rr.map((r,i)=>[String(i+1),r.layers.map(L=>gname(L.g)+" "+(+L.w)).join(" / "),f(r.ect,1),f(bNum(r.B)),"+"+f((r.B/q.tgt-1)*100,1)+"%",f(r.gsm)]),{w:[5,52,10,11,11,9],al:["c","l","r","r","r","r"]});
+    if(results.length>rr.length)para("Se muestran "+rr.length+" de "+f(q.count)+" combinaciones.",8,C.mut)}
+  if(sel.calc){const b=lastC,st=struct(cur.fl);h2("Combinación");
+    kv([["BCT estimado (McKee)",bTxt(b.B),C.or],["BCT ("+(BU=="lbf"?"kgf":"lbf")+")",BU=="lbf"?f(b.B*KG)+" kgf":f(b.B)+" lbf"],["ECT",f(b.ect,1)+" lb/in ("+f(b.ect*.17513,2)+" kN/m)"],["Flauta",cur.fl],["Perímetro",lenTxt(LEN.Z)],["Calibre",lenTxt(b.cal,3)],["Gramaje",f(b.gsm)+" g/m²"]],4);
+    table(["Posición","Papel","Origen","lb/MSF","g/m²","Take-up","RCT"],st.map((x,i)=>{const L=cur.layers[i],G=P.grades[L.g]||{},tu=x[0]=="m"?P.flutes[x[1]].tu:1;return[posName(cur.fl,i),G.n||"-",G.o||"-",f(lbOf(+L.w),1),f(lbOf(+L.w)*LB),f(tu,2),f(G.rct||0,2)]}),{w:[14,18,18,9,9,9,8],al:["l","l","l","r","r","r","r"]});
+    para($("r-form").textContent,8.5,C.mut);
+    await fig(sv=>drawBoard(sv),700,170,150)}
+  if(sel.comp&&comp.length){h2("Comparación de combinaciones");
+    const Z=LEN.Z,rq=FRC.kreq,rows=comp.map(c=>{const b=board(c.fl,c.layers);return{...c,...b,B:bctLbf(b.ect,b.cal,Z)}}),base=rows[0];
+    para("Perímetro "+lenTxt(Z)+(rq>0?". BCT requerido "+bTxt(rq):"")+".",8.5,C.mut);
+    for(let i=0;i<rows.length;i+=4){const ch=rows.slice(i,i+4);
+      const line=(t,fn)=>[t].concat(ch.map((r,j)=>fn(r,i+j)));
+      const body=[line("Flauta",r=>r.fl),line("Papeles",r=>r.layers.map(L=>gname(L.g)+" "+(+L.w)).join(" / ")),line("ECT lb/in",r=>f(r.ect,1)),line("BCT "+BU,r=>f(bNum(r.B))),line("BCT "+(BU=="lbf"?"kgf":"lbf"),r=>f(BU=="lbf"?r.B*KG:r.B)),
+        line("vs #1",(r,k)=>k?((r.B>=base.B?"+":"")+f((r.B/base.B-1)*100,1)+"%"):"base"),line("Gramaje g/m²",r=>f(r.gsm)),line(BU+" por g/m²",r=>f(bNum(r.B)/r.gsm,3)),line("Calibre",r=>lenTxt(r.cal,3))];
+      if(rq>0)body.push(line("vs requerido",r=>(r.B>=rq?"+":"")+f((r.B/rq-1)*100,1)+"%"));
+      table([""].concat(ch.map((_,j)=>"#"+(i+j+1))),body,{w:[16].concat(ch.map(()=>24)),al:["l"].concat(ch.map(()=>"c")),firstBold:true,keep:true,
+        bold:(ri,ci)=>ri==3&&ci>0,color:(ri,ci)=>rq>0&&ri==body.length-1&&ci>0?(ch[ci-1].B>=rq?C.ok:C.bad):null})}}
+  if(sel.params){h2("Parámetros usados");
+    table(["Papel","Origen","Uso","Blanco","RCT","Pesos lb/MSF"],Object.keys(P.grades).map(g=>{const G=P.grades[g];return[G.n,G.o||"-",USO[G.u]||G.u,G.wh?"Sí":"No",f(G.rct,2),String(G.w)]}),{w:[16,16,12,7,7,30],al:["l","l","l","c","r","l"]});
+    table(["Flauta","Take-up","Calibre"],FL.map(x=>[x,P.flutes[x].tu!=null?f(P.flutes[x].tu,2):"según flautas",lenTxt(P.flutes[x].cal,3)]),{w:[10,10,10],keep:true});
+    para("BCT = k · ECT · raíz(calibre · perímetro), con k = "+P.k+"; ECT = Σ peso · RCT · take-up / 6 (lb/in), pesos en lb/MSF, calibre y perímetro en pulgadas, BCT en lbf.",8.5,C.mut)}
+  need(12);y+=2;para("Valores teóricos: el BCT se estima con la fórmula McKee simplificada y no sustituye una prueba de compresión en laboratorio.",8,C.mut);
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);font(7.5,0);tc(C.mut);doc.setDrawColor(C.line[0],C.line[1],C.line[2]);doc.setLineWidth(.2);doc.line(M,PH-10,M+CW,PH-10);
+    doc.text(pdfT("SmartCo Packaging · Calculadora de combinaciones de papel"+(meta.proj?" · "+meta.proj:"")),M,PH-6.5);doc.text("Página "+i+" de "+n,M+CW,PH-6.5,{align:"right"})}
+  const pad=v=>String(v).padStart(2,"0"),ds=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
+  const nm=("Reporte papel "+(meta.proj||"analisis")+" "+ds).replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g," ").trim()+".pdf";
+  return{name:nm,blob:doc.output("blob")}}
+
 // Boot
 $("th-light").onclick=()=>setTheme("light");$("th-dark").onclick=()=>setTheme("dark");
 if(mq&&mq.addEventListener)mq.addEventListener("change",()=>{if(TH=="auto"){applyTheme();refresh()}});applyTheme();

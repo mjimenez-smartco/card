@@ -5,6 +5,13 @@ import * as strings from 'CalculadoraPapelWebPartStrings';
 import { CSS, MARKUP, mount } from './app/calcApp';
 import { SharePointDataSource } from './app/spDataSource';
 
+/** jsPDF + svg2pdf, loaded on demand (separate chunk) the first time a report is exported. */
+async function loadPdfLib(): Promise<unknown> {
+  const m = await import(/* webpackChunkName: 'pdf' */ 'jspdf');
+  await import(/* webpackChunkName: 'pdf' */ 'svg2pdf.js');
+  return m.jsPDF;
+}
+
 export interface ICalculadoraPapelWebPartProps {
   /** Site that holds the CalcPapeles / CalcParametros lists. Empty = this site. */
   listsSiteUrl: string;
@@ -24,7 +31,9 @@ export default class CalculadoraPapelWebPart extends BaseClientSideWebPart<ICalc
     this.domElement.appendChild(style);
     this.domElement.appendChild(root);
     const webUrl: string = (this.properties.listsSiteUrl || this.context.pageContext.web.absoluteUrl).replace(/\/+$/, '');
-    mount(root, { ds: new SharePointDataSource(this.context.spHttpClient, webUrl), theme: this.properties.theme || 'auto' });
+    mount(root, { ds: new SharePointDataSource(this.context.spHttpClient, webUrl), theme: this.properties.theme || 'auto',
+      pdf: loadPdfLib
+    });
   }
 
   protected onPropertyPaneConfigurationApplied(): void {
