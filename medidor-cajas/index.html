@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es-MX"><head><meta charset="utf-8"><title>Medidor de cajas</title>
+<meta name="claude:search" content="Tool that measures a flat, unfolded cardboard box from one photo. The person lays a credit-card-sized reference card on the box, uploads the picture, edits the detected cut and crease lines over a top-down view, and downloads a real-size DXF or SVG. Also provides the card as STL and PDF. Dieline or blank measuring app, in Spanish and English.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="top"><div class="wrap brand">
+<img src="assets/logo-smartco.webp" alt="SmartCo Packaging" width="553" height="140">
+<div class="ttl"><h1 data-t="title"></h1><p data-t="sub"></p></div>
+<div class="pill" role="group" aria-label="Idioma / Language"><button data-lang="es">ES</button><button data-lang="en">EN</button></div>
+<div class="pill" role="group" aria-label="Tema / Theme"><button data-th="light" data-t="light"></button><button data-th="dark" data-t="dark"></button></div>
+</div></header>
+<main class="wrap" id="app" data-stage="start">
+<div class="left">
+<section class="card start" id="drop">
+<h2 data-t="photoH"></h2><ol id="tips"></ol>
+<div class="acts"><label class="b p"><span data-t="take"></span><input type="file" id="cam" accept="image/*" capture="environment"></label><label class="b"><span data-t="pick"></span><input type="file" id="file" accept="image/*"></label><button class="b" id="demo" data-t="demo"></button></div>
+<p class="note"><span class="fine" data-t="drop"></span> <span data-t="demoNote"></span></p></section>
+<p class="msg" id="msg" role="status" hidden></p>
+<section class="card stage" id="stage">
+<div class="tools" role="toolbar" id="tools"></div>
+<p class="hint" id="hint"></p>
+<div class="cv"><canvas id="cv" tabindex="0"></canvas><canvas id="loupe" width="150" height="150" hidden></canvas><div id="busy" hidden><i></i><span id="busyT" role="status"></span></div></div>
+<div class="foot"><span class="lg"><i class="cut"></i><span data-t="legendCut"></span></span><span class="lg"><i class="crease"></i><span data-t="legendCrease"></span></span>
+<button class="b p" id="useCorners" data-t="useCorners" hidden></button><label class="b sm"><span data-t="other"></span><input type="file" id="file2" accept="image/*"></label></div>
+<ul id="warn"></ul>
+</section></div>
+<div class="right">
+<section class="card done"><h2 data-t="resH"></h2><div class="big" id="big"></div><p class="k" id="est"></p>
+<label class="f"><span data-t="name"></span><input id="name" type="text" maxlength="80" autocomplete="off"></label>
+<div class="row"><label class="f"><span data-t="units"></span><select id="units"><option value="mm">mm</option><option value="in">in</option></select></label>
+<label class="f"><span data-t="round"></span><select id="round"><option value="0" data-t="none"></option><option value="0.5">0.5 mm</option><option value="1">1 mm</option></select></label></div>
+<label class="chk"><input type="checkbox" id="dims"><span data-t="dims"></span></label>
+<div class="acts"><button class="b p" id="dxf" data-t="dxf"></button><button class="b" id="svg" data-t="svg"></button><button class="b" id="copy" data-t="copy"></button><button class="b" id="clear" data-t="clear"></button></div>
+<p class="note" id="saved" role="status"></p></section>
+<section class="card done"><h2 data-t="adjH"></h2><p class="k" data-t="adjP"></p>
+<p class="sel" id="sel"></p>
+<div class="inl"><label class="f"><span class="lt"><span data-t="real"></span><button type="button" class="tip" data-tip="realTip" aria-label="Info">i</button></span><span class="unit"><input id="real" type="number" inputmode="decimal" step="any" min="0"><span class="u"></span></span></label><button class="b" id="apply" data-t="apply"></button></div></section>
+<details class="card done"><summary data-t="optH"></summary>
+<div class="chk"><label><input type="checkbox" id="square" checked><span data-t="square"></span></label><button type="button" class="tip" data-tip="squareTip" aria-label="Info">i</button></div>
+<div class="f"><span class="lt"><label for="tol" data-t="tol"></label><button type="button" class="tip" data-tip="tolTip" aria-label="Info">i</button><output id="tolV"></output></span><input type="range" id="tol" min="4" max="60" step="1"></div>
+<div class="acts"><button class="b" id="redo" data-t="redo"></button></div><p class="note" data-t="redoNote"></p></details>
+<section class="card"><h2 data-t="cardH"></h2><div class="cprev" id="cprev"></div><p class="k" data-t="cardP"></p>
+<div class="pill wide" role="group" id="ids"></div>
+<div class="acts"><button class="b" data-stl="full" data-t="stlFull"></button><button class="b" data-stl="base" data-t="stlBase"></button><button class="b" data-stl="ink" data-t="stlInk"></button><button class="b" id="pdf" data-t="pdf"></button></div>
+<div class="row"><label class="f"><span class="lt"><span data-t="cardW"></span><button type="button" class="tip" data-tip="cardTip" aria-label="Info">i</button></span><span class="unit"><input id="cw" type="number" inputmode="decimal" step="0.01" min="80" max="91"><span>mm</span></span></label>
+<label class="f"><span class="lt"><span data-t="cardHt"></span></span><span class="unit"><input id="ch" type="number" inputmode="decimal" step="0.01" min="50" max="58"><span>mm</span></span></label></div>
+<details class="how"><summary data-t="printH"></summary><ul id="print"></ul></details></section>
+</div></main>
+<div id="pop" role="tooltip" hidden></div>
+<script type="module" src="js/app.js"></script></body></html>

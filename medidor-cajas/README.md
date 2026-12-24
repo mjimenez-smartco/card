@@ -1,0 +1,15 @@
+# Medidor de cajas
+
+Foto de una caja extendida + tarjeta de referencia → DXF a tamaño real (capas CUT, CREASE y DIMENSIONS). Todo corre en el navegador; la foto no sale del dispositivo. Sin build: basta servir esta carpeta (`python3 -m http.server`).
+
+- `js/card.js`: geometría de la tarjeta, STL y PDF. El detector usa la misma geometría: si cambia, hay que reimprimir las tarjetas.
+- `js/vision.js`: detección de la tarjeta, orillas subpíxel y separación de la caja.
+- `js/solve.js`: cámara → milímetros (perspectiva, lente y varias tarjetas) y su incertidumbre.
+- `js/pipeline.js`: contorno, limpieza y dobleces deducidos de las ranuras.
+- `js/dxf.js`: DXF R2000 y SVG.
+
+Pruebas (`pip install numpy opencv-python-headless ezdxf trimesh networkx scipy`, Playwright):
+
+    node tests/measure.test.mjs   # fotos sintéticas con medidas conocidas
+    node tests/export.test.mjs    # DXF, STL
+    node tests/e2e.cjs            # la app completa, claro y oscuro

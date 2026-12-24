@@ -1,0 +1,17 @@
+// node tests/export.test.mjs  (needs python3 with ezdxf + trimesh)
+import { execFileSync } from 'node:child_process'; import { mkdtempSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import { toDXF } from '../js/dxf.js'; import { cardSTL, cardPDF } from '../js/card.js';
+const d = mkdtempSync(join(tmpdir(), 'exp-')), S = [{ type: 'poly', layer: 'CUT', pts: [[10, 5], [410, 5], [410, 205], [10, 205]] }, { type: 'line', layer: 'CREASE', pts: [[10, 55], [410, 55]] }, { type: 'circle', layer: 'CUT', c: [100, 100], r: 12.5 }];
+writeFileSync(join(d, 'mm.dxf'), toDXF(S, { dims: true })); writeFileSync(join(d, 'in.dxf'), toDXF(S, { inches: true })); writeFileSync(join(d, 'c.pdf'), cardPDF());
+for (let i = 0; i < 4; i++) for (const p of ['full', 'base', 'ink']) writeFileSync(join(d, `${i}-${p}.stl`), Buffer.from(cardSTL(i, p)));
+console.log(execFileSync('python3', ['-c', `
+import ezdxf, trimesh, glob, sys, os
+d = sys.argv[1]
+for n, u, w in (('mm', 4, 400), ('in', 1, 400 / 25.4)):
+    x = ezdxf.readfile(f'{d}/{n}.dxf'); a = x.audit(); assert not a.errors and not a.fixes, (a.errors, a.fixes); assert x.header['$INSUNITS'] == u
+    m = x.modelspace(); p = m.query('LWPOLYLINE')[0]; xs = [q[0] for q in p.get_points()]; assert abs(max(xs) - min(xs) - w) < 1e-4 and p.closed
+    y = m.query('LINE[layer=="CREASE"]')[0].dxf.start.y; assert abs(y - 150 * w / 400) < 1e-4, y
+    print(n, [(e.dxftype(), e.dxf.layer) for e in m])
+for f in sorted(glob.glob(d + '/*.stl')):
+    t = trimesh.load(f); assert t.is_watertight and t.volume > 0, f; print(os.path.basename(f), t.extents.round(2), 'watertight')
+`, d]).toString(), d);

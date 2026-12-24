@@ -1,0 +1,236 @@
+import { T } from './i18n.js';
+import { CARD, NAMES, cardPath, cardSTL, cardPDF } from './card.js';
+import { toDXF, toSVG, extent } from './dxf.js';
+
+const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
+const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', cw: CARD.w, ch: CARD.h, units: 'mm', round: '0.5', dims: false, square: true, name: '', id: 0 };
+let set = { ...DEF }; try { set = { ...DEF, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* storage unavailable */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch { /* storage unavailable */ } };
+const t = k => T[set.lang][k] ?? k;
+
+/* ---------- Engine ---------- */
+let worker = null, local = null, waiting = null;
+const onMsg = m => { if (m.type === 'progress') busy('p.' + m.step); else if (m.type === 'error') failed(m); else if (m.type === 'result') show(m); };
+async function send(msg, transfer = []) {
+  if (!worker && !local) await (waiting ||= new Promise(done => {
+    const fallback = async () => { worker = null; local = (await import('./engine.js')).handle; done(); };
+    try { worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); worker.onerror = e => { e.preventDefault(); if (!local) fallback(); }; worker.onmessage = e => e.data.type === 'ready' ? done() : onMsg(e.data); } catch { fallback(); }
+  }));
+  if (worker) worker.postMessage(msg, transfer);
+  else setTimeout(() => { try { local(msg, onMsg); } catch (x) { failed({ code: 'crash', detail: String(x) }); } }, 30);
+}
+const opts = () => ({ cardW: set.cw, cardH: set.ch, calibrated: set.cw !== CARD.w || set.ch !== CARD.h, square: set.square, tolerance: tolerance });
+
+/* ---------- State ---------- */
+let photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
+let D = { shapes: [], sx: 1, sy: 1, cal: {} }, hist = [], sel = null, draft = null, corners = [], view = { k: 1, x: 0, y: 0 };
+const stage = s => { app.dataset.stage = s; }, copy = o => JSON.parse(JSON.stringify(o));
+const push = () => { hist.push(copy(D)); if (hist.length > 100) hist.shift(); };
+function busy(k) { if (app.dataset.stage === 'start') stage('busy'); $('busy').hidden = false; $('busyT').textContent = t(k); }
+function message(k) { $('msg').hidden = !k; $('msg').textContent = k ? t(k) : ''; $('msg').dataset.k = k || ''; }
+
+async function open(file) {
+  message(''); busy('p.load'); saved('');
+  let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { $('busy').hidden = true; if (!photo) stage('start'); else if (app.dataset.stage === 'busy') stage('done'); return message('e.decode'); }
+  const s = Math.min(1, 4096 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  photo = c; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {} }; hist = []; sel = null; corners = []; stage('busy'); resize();
+  const d = g.getImageData(0, 0, c.width, c.height).data.buffer;
+  send({ type: 'photo', data: d, width: c.width, height: c.height, opts: opts() }, [d]);
+}
+function failed(m) {
+  if (m.detail) console.error(m.detail);
+  $('busy').hidden = true; message('e.' + m.code);
+  if (m.code === 'nocard' || m.code === 'badcorners') { corners = []; stage('corners'); setTool('corners'); resize(); fit(); } else if (!res) { photo = null; stage('start'); }
+}
+function show(m) {
+  $('busy').hidden = true; message(''); res = m; bounds = m.bounds; corners = [];
+  bg = document.createElement('canvas'); bg.width = m.flat.width; bg.height = m.flat.height; bg.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.flat.data), m.flat.width, m.flat.height), 0, 0); m.flat = null;
+  D = { shapes: [...(m.poly ? [{ type: 'poly', layer: 'CUT', pts: m.poly }] : []), ...m.creases.map(pts => ({ type: 'line', layer: 'CREASE', pts }))], sx: 1, sy: 1, cal: {} }; hist = []; sel = null;
+  $('tol').value = m.tolerance || 20; stage('done'); setTool(m.poly ? 'move' : 'outline'); resize(); fit(); refresh();
+}
+
+/* ---------- Geometry helpers ---------- */
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), scr = p => [p[0] * view.k + view.x, p[1] * view.k + view.y], world = p => [(p[0] - view.x) / view.k, (p[1] - view.y) / view.k];
+const segs = s => s.type === 'circle' ? [] : s.type === 'line' ? [[0, 1]] : s.pts.map((_, i) => [i, (i + 1) % s.pts.length]);
+function foot(p, a, b) { const L = dist(a, b) ** 2 || 1, u = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L)); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; }
+function hitVertex(p, r) { let best = null, m = r / view.k; D.shapes.forEach((s, i) => (s.type === 'circle' ? [s.c] : s.pts).forEach((q, j) => { const d = dist(p, q); if (d < m) { m = d; best = { s: i, v: j }; } })); return best; }
+function hitEdge(p, r, only) { let best = null, m = r / view.k; D.shapes.forEach((s, i) => { if (only && s.type !== only) return; if (s.type === 'circle') { const d = Math.abs(dist(p, s.c) - s.r); if (d < m) { m = d; best = { s: i }; } } segs(s).forEach(([a, b], e) => { const d = dist(p, foot(p, s.pts[a], s.pts[b])); if (d < m) { m = d; best = { s: i, e }; } }); }); return best; }
+/** Snap to a vertex, then to an edge, then to the axes of the reference points. */
+function snap(p, refs, skip, edges = true) {
+  const near = 11 / view.k; let best = null, m = near;
+  D.shapes.forEach((s, i) => (s.pts || []).forEach((q, j) => { if (skip && skip.s === i && skip.v === j) return; const d = dist(p, q); if (d < m) { m = d; best = q; } })); if (best) return [...best];
+  const o = [...p]; for (const r of refs) for (const a of [0, 1]) if (Math.abs(p[a] - r[a]) < 7 / view.k) o[a] = r[a];
+  if (edges) { m = near; let f = null; D.shapes.forEach((s, i) => { if (skip && skip.s === i) return; segs(s).forEach(([a, b]) => { const A = s.pts[a], B = s.pts[b], q = foot(o, A, B), d = dist(o, q); if (d < m) { m = d; f = q; } }); }); if (f) return f; }
+  return o;
+}
+const rnd = v => { const r = +set.round; return r ? Math.round(v / r) * r : v; };
+const outShapes = () => D.shapes.map(s => s.type === 'circle' ? { ...s, c: s.c.map(rnd), r: rnd(s.r) || s.r } : { ...s, pts: s.pts.map(p => p.map(rnd)) });
+const nf = (v, d) => v.toLocaleString(set.lang === 'es' ? 'es-MX' : 'en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const len = v => set.units === 'in' ? nf(v / 25.4, 3) : nf(v, 1), num = v => set.units === 'in' ? v * 25.4 : v;
+function errors() {
+  if (!D.shapes.length || !res) return null; const b = extent(outShapes()), u = res.unc || [b.w * 0.005 + 1, b.h * 0.005 + 1];
+  return [[b.w, D.cal.x || D.cal.y, u[0]], [b.h, D.cal.y || D.cal.x, u[1]]].map(([L, c, e]) => c ? Math.hypot(L / c, 0.6) : e);
+}
+
+/* ---------- Drawing ---------- */
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; if (!r.width) return; cv.width = r.width * d; cv.height = r.height * d; draw(); }
+function fit() {
+  const r = cv.getBoundingClientRect(); let b; if (app.dataset.stage === 'done' && bounds) b = [bounds[0] * D.sx, bounds[1] * D.sy, bounds[2] * D.sx, bounds[3] * D.sy]; else if (photo) b = [0, 0, photo.width, photo.height]; else return;
+  const k = Math.min(r.width / (b[2] - b[0]), r.height / (b[3] - b[1])) * 0.97; view = { k, x: r.width / 2 - k * (b[0] + b[2]) / 2, y: r.height / 2 - k * (b[1] + b[3]) / 2 }; draw();
+}
+function paint(c, v, big = 1) {
+  const P = p => [p[0] * v.k + v.x, p[1] * v.k + v.y], raw = app.dataset.stage !== 'done';
+  if (raw) { if (photo) c.drawImage(photo, v.x, v.y, photo.width * v.k, photo.height * v.k); }
+  else if (bg && showPhoto) { const a = P([bounds[0] * D.sx, bounds[1] * D.sy]), b = P([bounds[2] * D.sx, bounds[3] * D.sy]); c.drawImage(bg, a[0], a[1], b[0] - a[0], b[1] - a[1]); }
+  const path = s => { c.beginPath(); if (s.type === 'circle') { const q = P(s.c); c.arc(q[0], q[1], s.r * v.k, 0, 7); } else { s.pts.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...P(p))); if (s.type === 'poly' && !s.open) c.closePath(); } };
+  const stroke = s => { path(s); c.setLineDash([]); c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 4.5; c.stroke(); path(s); c.setLineDash(s.layer === 'CREASE' ? [8, 5] : []); c.strokeStyle = css(s.layer === 'CREASE' ? '--crease' : '--cut'); c.lineWidth = 2; c.stroke(); c.setLineDash([]); };
+  if (!raw) { [...D.shapes, ...(draft ? [draft] : [])].forEach(stroke); if (sel?.e !== undefined && D.shapes[sel.s]) { const s = D.shapes[sel.s], [a, b] = segs(s)[sel.e]; c.beginPath(); c.moveTo(...P(s.pts[a])); c.lineTo(...P(s.pts[b])); c.strokeStyle = css('--or'); c.lineWidth = 6; c.stroke(); } }
+  const dot = (p, on) => { const q = P(p); c.beginPath(); c.arc(q[0], q[1], on ? 7 : 4.5, 0, 7); c.fillStyle = on ? css('--or') : '#fff'; c.fill(); c.strokeStyle = '#1F2123'; c.lineWidth = 1.5; c.stroke(); };
+  if (raw) corners.forEach(p => dot(p, true));
+  else { D.shapes.forEach((s, i) => (s.pts || [s.c]).forEach((p, j) => { const on = sel?.s === i && sel.v === j; if (on || big === 1) dot(p, on); })); if (draft?.pts) draft.pts.forEach((p, i) => dot(p, i === 0)); }
+}
+function labels() {
+  cx.font = '800 13px "Nunito Sans",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; const used = [];
+  const O = outShapes(); D.shapes.forEach((s, i) => segs(s).forEach(([a, b], e) => {
+    const A = scr(s.pts[a]), B = scr(s.pts[b]), L = dist(A, B), on = sel?.s === i && sel.e === e, txt = len(dist(O[i].pts[a], O[i].pts[b])), w = cx.measureText(txt).width + 10; if (!on && (L < w + 16)) return;
+    let g = Math.atan2(B[1] - A[1], B[0] - A[0]); if (g > Math.PI / 2 || g <= -Math.PI / 2 + 0.001) g += Math.PI; const m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], off = s.type === 'poly' ? 0 : L * 0.18; m[0] += (B[0] - A[0]) / L * off; m[1] += (B[1] - A[1]) / L * off;
+    if (!on && used.some(q => dist(q, m) < Math.max(w, 30))) return; used.push(m);
+    cx.save(); cx.translate(...m); cx.rotate(g); cx.fillStyle = on ? '#FF6B00' : 'rgba(255,255,255,.92)'; cx.beginPath(); cx.roundRect(-w / 2, -9, w, 18, 4); cx.fill(); cx.fillStyle = '#1F2123'; cx.fillText(txt, 0, 1); cx.restore();
+  }));
+  if (draft && draft.type !== 'poly') { const v = draft.type === 'circle' ? '⌀ ' + len(draft.r * 2) : len(dist(...draft.pts)), q = scr(draft.type === 'circle' ? draft.c : draft.pts[1]), w = cx.measureText(v).width + 12; cx.fillStyle = '#FF6B00'; cx.beginPath(); cx.roundRect(q[0] - w / 2, q[1] - 34, w, 20, 4); cx.fill(); cx.fillStyle = '#1F2123'; cx.fillText(v, q[0], q[1] - 23); }
+}
+let raf = 0; const draw = () => { raf ||= requestAnimationFrame(() => { raf = 0; const d = devicePixelRatio || 1; cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, cv.width, cv.height); paint(cx, view); if (app.dataset.stage === 'done') labels(); }); };
+function zoomGlass(p, at) {
+  loupe.hidden = !p; if (!p) return; const c = loupe.getContext('2d'), k = view.k * 3; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = css('--bg'); c.fillRect(0, 0, 150, 150); paint(c, { k, x: 75 - p[0] * k, y: 75 - p[1] * k }, 3);
+  c.strokeStyle = 'rgba(31,33,35,.8)'; c.lineWidth = 1; c.beginPath(); c.moveTo(75, 60); c.lineTo(75, 90); c.moveTo(60, 75); c.lineTo(90, 75); c.stroke(); const left = at[0] > 180 || at[1] > 180; loupe.style.left = left ? '10px' : 'auto'; loupe.style.right = left ? 'auto' : '10px';
+}
+
+/* ---------- Pointer and keyboard ---------- */
+const ptr = new Map(); let act = null, pinch = null;
+const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const zoomAt = (p, f) => { const w = world(p); view.k = Math.min(200, Math.max(0.01, view.k * f)); view.x = p[0] - w[0] * view.k; view.y = p[1] - w[1] * view.k; draw(); };
+cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(pos(e), Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
+const cancel = () => { if (act?.kind === 'vertex' && act.moved) D = hist.pop(); act = null; if (draft?.type !== 'poly') draft = null; zoomGlass(null); };
+cv.addEventListener('pointerdown', e => {
+  if (!$('busy').hidden) return; cv.focus({ preventScroll: true }); try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } const s = pos(e), p = world(s), r = e.pointerType === 'mouse' ? 10 : 24; ptr.set(e.pointerId, s);
+  if (ptr.size === 2) { cancel(); const [a, b] = [...ptr.values()]; pinch = { d: dist(a, b), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; draw(); return; } if (ptr.size > 1) return;
+  act = { kind: 'pan', s, v: { ...view }, tap: true }; if (e.button === 1) return;
+  if (app.dataset.stage === 'corners') { const i = corners.findIndex(q => dist(q, p) < r / view.k); if (i >= 0) act = { kind: 'corner', i, s }; return; }
+  if (tool === 'move') { const h = hitVertex(p, r); if (h) { sel = h; const o = D.shapes[h.s]; act = { kind: 'vertex', h, s, from: [...(o.c || o.pts[h.v])], grab: p }; } }
+  if (tool === 'point') { const h = hitEdge(p, r, 'poly'); if (h) { push(); const o = D.shapes[h.s], [a, b] = segs(o)[h.e], q = foot(p, o.pts[a], o.pts[b]); o.pts.splice(a + 1, 0, q); sel = { s: h.s, v: a + 1 }; act = { kind: 'vertex', h: sel, s, from: [...q], grab: p, moved: true, kept: true }; } }
+  if (tool === 'crease' || tool === 'cut') { const a = snap(p, []); draft = { type: 'line', layer: tool === 'cut' ? 'CUT' : 'CREASE', pts: [a, [...a]] }; act = { kind: 'line', s }; }
+  if (tool === 'hole') { draft = { type: 'circle', layer: 'CUT', c: p, r: 0 }; act = { kind: 'circle', s }; }
+  refresh();
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptr.has(e.pointerId)) return; const s = pos(e), p = world(s); ptr.set(e.pointerId, s);
+  if (pinch && ptr.size === 2) { const [a, b] = [...ptr.values()], d = dist(a, b), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; view.x += m[0] - pinch.m[0]; view.y += m[1] - pinch.m[1]; zoomAt(m, d / pinch.d); pinch = { d, m }; return; }
+  if (!act) return; if (dist(s, act.s) > 5) act.tap = false; else if (act.kind !== 'vertex' || !act.moved) return;
+  if (act.kind === 'pan') { view.x = act.v.x + s[0] - act.s[0]; view.y = act.v.y + s[1] - act.s[1]; }
+  if (act.kind === 'corner') { corners[act.i] = p; zoomGlass(p, s); }
+  if (act.kind === 'vertex') {
+    if (!act.moved) { push(); act.moved = true; } const o = D.shapes[act.h.s], q = [act.from[0] + p[0] - act.grab[0], act.from[1] + p[1] - act.grab[1]];
+    if (o.c) o.c = q; else { const n = o.pts.length, refs = o.type === 'line' ? [o.pts[1 - act.h.v]] : [o.pts[(act.h.v + n - 1) % n], o.pts[(act.h.v + 1) % n]]; o.pts[act.h.v] = snap(q, refs, act.h, o.type === 'line'); } zoomGlass(o.c || o.pts[act.h.v], s);
+  }
+  if (act.kind === 'line') { draft.pts[1] = snap(p, [draft.pts[0]]); zoomGlass(draft.pts[1], s); }
+  if (act.kind === 'circle') draft.r = dist(draft.c, p);
+  draw();
+});
+const up = e => {
+  if (!ptr.delete(e.pointerId)) return; if (pinch) { if (ptr.size < 2) { pinch = null; act = null; } return; } if (!act) return; const a = act, s = pos(e), p = world(s), r = e.pointerType === 'mouse' ? 10 : 22; act = null; zoomGlass(null);
+  if (e.type === 'pointercancel') { draft = draft?.type === 'poly' ? draft : null; return refresh(); }
+  if (a.kind === 'line') { if (dist(...draft.pts) * view.k > 8) { push(); D.shapes.push(draft); sel = { s: D.shapes.length - 1, e: 0 }; } draft = null; }
+  if (a.kind === 'circle') { if (draft.r * view.k > 4) { push(); D.shapes.push(draft); } draft = null; }
+  if (a.kind === 'pan' && a.tap) {
+    if (app.dataset.stage === 'corners') { if (corners.length < 4 && p[0] >= 0 && p[1] >= 0 && p[0] <= photo.width && p[1] <= photo.height) corners.push(p); }
+    else if (tool === 'move') { const h = hitEdge(p, r); sel = h; }
+    else if (tool === 'delete') { const v = hitVertex(p, r), h = hitEdge(p, r); if (v && D.shapes[v.s].type === 'poly' && D.shapes[v.s].pts.length > 3) { push(); D.shapes[v.s].pts.splice(v.v, 1); } else if (h || v) { const i = (h || v).s; if (D.shapes[i].type !== 'poly') { push(); D.shapes.splice(i, 1); } } sel = null; }
+    else if (tool === 'outline') { if (draft?.pts.length > 2 && dist(scr(draft.pts[0]), s) < r * 1.3) { push(); D.shapes = [{ type: 'poly', layer: 'CUT', pts: draft.pts }, ...D.shapes.filter(o => o.type !== 'poly')]; draft = null; setTool('move'); } else { draft ||= { type: 'poly', open: true, layer: 'CUT', pts: [] }; draft.pts.push(draft.pts.length ? snap(p, [draft.pts.at(-1), draft.pts[0]], null, false) : p); } }
+  }
+  refresh();
+};
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('keydown', e => {
+  const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (m && sel?.v !== undefined) { e.preventDefault(); push(); const o = D.shapes[sel.s], q = o.c || o.pts[sel.v], k = e.shiftKey ? 5 : 0.5; q[0] += m[0] * k; q[1] += m[1] * k; refresh(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { const o = D.shapes[sel.s]; if (o.type !== 'poly') { push(); D.shapes.splice(sel.s, 1); sel = null; } else if (sel.v !== undefined && o.pts.length > 3) { push(); o.pts.splice(sel.v, 1); sel = null; } refresh(); }
+  if (e.key === '+' || e.key === '-') { const r = cv.getBoundingClientRect(); zoomAt([r.width / 2, r.height / 2], e.key === '+' ? 1.25 : 0.8); }
+});
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|SELECT/.test(e.target.tagName)) { e.preventDefault(); undo(); } if (e.key === 'Escape') { tip(null); draft = null; sel = null; refresh(); } });
+function undo() { if (app.dataset.stage === 'corners') corners.pop(); else if (draft?.type === 'poly') { draft.pts.pop(); if (!draft.pts.length) draft = null; } else if (hist.length) { D = hist.pop(); sel = null; } refresh(); }
+
+/* ---------- Panels ---------- */
+const ICON = { move: 'M4 4l6 15 2.4-6.6L19 10z', point: 'M3 17L9 9M15 9l6 8M12 4v8M8 8h8', crease: 'M3 12h4M10 12h4M17 12h4', cut: 'M3 12h18', hole: 'M12 4a8 8 0 100 16 8 8 0 000-16', outline: 'M5 5h9v5h5v9H5z', delete: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', photo: 'M4 6h16v12H4zM4 16l5-5 4 4 3-3 4 4' };
+function buildTools() {
+  $('tools').replaceChildren(...['move', 'point', 'crease', 'cut', 'hole', 'outline', 'delete', 'undo', 'fit', 'photo'].map(k => {
+    const b = document.createElement('button'), T = ['undo', 'fit', 'photo'].includes(k); b.type = 'button'; b.dataset.tool = k; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`; b.append(t(T ? k : 'tool.' + k));
+    b.onclick = () => { if (k === 'undo') undo(); else if (k === 'fit') fit(); else if (k === 'photo') { showPhoto = !showPhoto; refresh(); } else setTool(k); }; return b;
+  }));
+}
+function setTool(k) { tool = k; draft = null; if (k !== 'move') sel = null; refresh(); }
+function refresh() {
+  const st = app.dataset.stage, done = st === 'done';
+  for (const b of $('tools').children) { const k = b.dataset.tool; if (k === 'undo') b.disabled = !(hist.length || draft || corners.length); else if (k === 'fit') b.disabled = false; else { b.disabled = !done; b.setAttribute('aria-pressed', k === 'photo' ? showPhoto : k === tool); } }
+  $('hint').textContent = t('h.' + (st === 'corners' ? 'corners' : done ? tool : 'move')); $('useCorners').hidden = st !== 'corners' || corners.length < 4;
+  document.querySelectorAll('.lg').forEach(e => { e.hidden = !done; }); document.querySelectorAll('.u').forEach(e => { e.textContent = set.units; });
+  const has = done && D.shapes.length > 0; ['dxf', 'svg', 'copy'].forEach(i => { $(i).disabled = !has; });
+  $('big').textContent = '—'; $('est').textContent = ''; if (has) { const b = extent(outShapes()), e = errors(); $('big').textContent = `${len(b.w)} × ${len(b.h)} ${set.units}`; $('est').textContent = `${t('est')(len(e[0]), len(e[1]), set.units)}. ${t('cards')(res.cards.length)}.${D.cal.x || D.cal.y ? ' ' + t('ctrue') + '.' : ''}`; }
+  const s = sel?.e !== undefined && D.shapes[sel.s]; const L = s && segs(s)[sel.e].map(i => outShapes()[sel.s].pts[i]); $('sel').textContent = L ? `${t('selLen')}: ${len(dist(...L))} ${set.units}` : t('noSel'); $('real').disabled = $('apply').disabled = !L;
+  $('tolV').textContent = tolerance ? tolerance : `${t('auto')} (${res?.tolerance || '–'})`;
+  const w = []; if (res && done) { if (!D.shapes.some(o => o.type === 'poly')) w.push(['w.nopoly', 1]); else { if (res.touchesBorder) w.push(['w.border', 1]); if (res.poly && res.contrast < 9) w.push(['w.contrast', 1]); } if (Math.max(...res.cards.map(c => c.px)) < 130) w.push(['w.small', 1]); if (D.shapes.some(o => o.layer === 'CREASE')) w.push(['w.creases', 0]); }
+  $('warn').replaceChildren(...w.map(([k, bad]) => { const li = document.createElement('li'); li.textContent = t(k); if (bad) li.className = 'bad'; return li; })); draw();
+}
+const list = (id, a) => $(id).replaceChildren(...a.map(s => { const li = document.createElement('li'); li.textContent = s; return li; }));
+function cardView() {
+  $('cprev').innerHTML = `<svg viewBox="0 0 ${CARD.w} ${CARD.h}" role="img" aria-label="${t('design')} ${NAMES[set.id]}"><rect width="${CARD.w}" height="${CARD.h}" rx="${CARD.r}" fill="#fff"/><path d="${cardPath(set.id)}" fill="#151515" shape-rendering="crispEdges"/></svg>`;
+  $('ids').replaceChildren(...NAMES.map((n, i) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-label', `${t('design')} ${n}`); b.setAttribute('aria-pressed', i === set.id); b.onclick = () => { set.id = i; save(); cardView(); $('ids').children[i].focus(); }; return b; }));
+}
+function language() {
+  document.documentElement.lang = set.lang === 'es' ? 'es-MX' : 'en'; document.title = t('title'); document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === set.lang));
+  list('tips', t('tips')); list('print', t('print')); cv.setAttribute('aria-label', t('canvas')); $('name').placeholder = t('defName'); if ($('msg').dataset.k) message($('msg').dataset.k); buildTools(); cardView(); refresh();
+}
+const mq = matchMedia('(prefers-color-scheme: dark)');
+function theme() { const host = document.documentElement.dataset.theme, m = set.theme || host || (mq.matches ? 'dark' : 'light'); document.documentElement.dataset.mode = m; document.querySelectorAll('[data-th]').forEach(b => b.setAttribute('aria-pressed', b.dataset.th === m)); draw(); }
+mq.addEventListener('change', theme); new MutationObserver(theme).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+
+/* ---------- Files ---------- */
+let savedT = 0; function saved(s) { $('saved').textContent = s; clearTimeout(savedT); if (s) savedT = setTimeout(() => { $('saved').textContent = ''; }, 6000); }
+async function download(filename, data, type) {
+  const blob = new Blob([data], { type });
+  if (window.claude?.use) { const d = await window.claude.use('downloads'); if (!d) return message('e.download'); try { await d.save({ filename, data: blob }); } catch (e) { console.warn(e); if (!/declin|cancel|denied/i.test(`${e?.code} ${e?.message}`)) message('e.download'); } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const fname = () => (set.name || t('defName')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'box';
+
+/* ---------- Wiring ---------- */
+for (const i of ['cam', 'file', 'file2']) $(i).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) open(f); };
+$('demo').onclick = async () => { busy('p.load'); try { open(await (await fetch(new URL('../assets/demo.jpg', import.meta.url))).blob()); } catch { failed({ code: 'decode' }); } };
+for (const el of [$('drop'), $('stage')]) { el.ondragover = e => { e.preventDefault(); el.classList.add('over'); }; el.ondragleave = () => el.classList.remove('over'); el.ondrop = e => { e.preventDefault(); el.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) open(f); }; }
+$('useCorners').onclick = () => { busy('p.card'); send({ type: 'measure', corners, opts: opts() }); };
+/** A new card size only changes the scale: keep the user's edits, unless a tape measurement already set the scale. */
+function rescale(old) { if (!res || D.cal.x || D.cal.y || (old.cw === set.cw && old.ch === set.ch)) return; if (hist.length) { const f = (set.cw / old.cw + set.ch / old.ch) / 2; scaleBy(f, f); refresh(); fit(); } else again(); }
+function scaleBy(fx, fy) { push(); D.sx *= fx; D.sy *= fy; for (const o of D.shapes) { if (o.c) { o.c = [o.c[0] * fx, o.c[1] * fy]; o.r *= Math.sqrt(fx * fy); } else o.pts = o.pts.map(p => [p[0] * fx, p[1] * fy]); } }
+const again = () => { if (res) { busy('p.card'); send({ type: 'measure', opts: opts() }); } };
+$('redo').onclick = again; $('tol').oninput = e => { tolerance = +e.target.value; $('tolV').textContent = tolerance; };
+$('square').checked = set.square; $('square').onchange = e => { set.square = e.target.checked; save(); };
+for (const [id, k, lo, hi, def] of [['cw', 'cw', 80, 91, CARD.w], ['ch', 'ch', 50, 58, CARD.h]]) { $(id).value = set[k].toFixed(2); $(id).onchange = e => { const v = +e.target.value, old = { cw: set.cw, ch: set.ch }; set[k] = v >= lo && v <= hi ? v : def; e.target.value = set[k].toFixed(2); save(); rescale(old); }; }
+$('apply').onclick = () => {
+  const v = num(+$('real').value), s = sel && D.shapes[sel.s]; if (!(v > 0) || !s) return; const [A, B] = segs(s)[sel.e].map(i => s.pts[i]), dx = Math.abs(A[0] - B[0]), dy = Math.abs(A[1] - B[1]), f = v / dist(A, B); if (f < 0.5 || f > 2) return;
+  const c = copy(D.cal); let fx = f, fy = f; if (dx > 5 * dy) { if (c.y) fy = 1; c.x = v; } else if (dy > 5 * dx) { if (c.x) fx = 1; c.y = v; } else c.x = c.y = v;
+  scaleBy(fx, fy); D.cal = c; $('real').value = ''; refresh(); fit(); saved(t('scaled'));
+};
+$('real').onkeydown = e => { if (e.key === 'Enter') $('apply').click(); };
+$('name').value = set.name; $('name').oninput = e => { set.name = e.target.value; save(); };
+$('units').value = set.units; $('units').onchange = e => { set.units = e.target.value; save(); refresh(); }; $('round').value = set.round; $('round').onchange = e => { set.round = e.target.value; save(); refresh(); };
+$('dims').checked = set.dims; $('dims').onchange = e => { set.dims = e.target.checked; save(); };
+$('dxf').onclick = () => download(`${fname()}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims }), 'application/dxf'); $('svg').onclick = () => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml');
+document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${NAMES[set.id]}-${b.dataset.stl}.stl`, cardSTL(set.id, b.dataset.stl), 'model/stl'); }); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
+$('copy').onclick = async () => { const b = extent(outShapes()), e = errors(); try { await navigator.clipboard.writeText(t('summary')(set.name || t('defName'), len(b.w), len(b.h), set.units, len(e[0]), len(e[1]))); saved(t('copied')); } catch { /* clipboard refused */ } };
+$('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {} }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; save(); message(''); stage('start'); refresh(); scrollTo(0, 0); };
+document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { set.lang = b.dataset.lang; save(); language(); }; }); document.querySelectorAll('[data-th]').forEach(b => { b.onclick = () => { set.theme = b.dataset.th; save(); theme(); }; });
+function tip(b) { const p = $('pop'); p.hidden = !b; if (!b) return; p.textContent = t(b.dataset.tip); const r = b.getBoundingClientRect(), q = p.getBoundingClientRect(); p.style.left = Math.max(12, Math.min(innerWidth - q.width - 12, r.left - 20)) + 'px'; p.style.top = (r.top - q.height - 10 > 8 ? r.top - q.height - 10 : r.bottom + 10) + 'px'; }
+document.querySelectorAll('.tip').forEach(b => { b.onmouseenter = b.onfocus = () => tip(b); b.onmouseleave = b.onblur = () => tip(null); b.onclick = e => { e.preventDefault(); tip(b); }; }); addEventListener('scroll', () => tip(null), { passive: true });
+new ResizeObserver(() => { const r = cv.getBoundingClientRect(); if (r.width && (Math.abs(cv.width - r.width * devicePixelRatio) > 1 || Math.abs(cv.height - r.height * devicePixelRatio) > 1)) { resize(); fit(); } }).observe(cv);
+theme(); language();
