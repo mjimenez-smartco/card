@@ -1,5 +1,6 @@
 """Renders a synthetic phone photo of a flat RSC blank with reference cards. Usage: render.py out.jpg [seed] [cards] [tilt]"""
 import sys, json, re, pathlib, numpy as np, cv2
+PK, PG, PT = (float(v) for v in (sys.argv[6].split(',') if len(sys.argv) > 6 else (1, 0, 1)))  # card print: scale, ink spread per side (mm), thickness (mm)
 out, seed, ncards, tilt = sys.argv[1], int((sys.argv + [1])[2] if len(sys.argv) > 2 else 1), int(sys.argv[3]) if len(sys.argv) > 3 else 1, float(sys.argv[4]) if len(sys.argv) > 4 else 14
 rng = np.random.default_rng(seed); S = 5  # px per mm on the plane
 L, W, D, tab, slot = 300, 200, 180, 35, 8
@@ -30,15 +31,18 @@ a = mask[..., None] / 255; im = im * (1 - a) + kraft * a
 im = np.clip(im, 0, 255).astype(np.uint8)
 src = (pathlib.Path(__file__).parent.parent / 'js/card.js').read_text(); codes = re.findall(r"'([01]{18})'", src)
 CW, CH, m, b, qz = 85.6, 53.98, 4, 6, 4
+w, hh = 4032, 3024; f = 26 / 43.27 * np.hypot(w, hh); t = np.radians(tilt); ry = np.radians(tilt * 0.6); rz = np.radians(3)
+Rx = np.array([[1, 0, 0], [0, np.cos(t), -np.sin(t)], [0, np.sin(t), np.cos(t)]]); Ry = np.array([[np.cos(ry), 0, np.sin(ry)], [0, 1, 0], [-np.sin(ry), 0, np.cos(ry)]]); Rz = np.array([[np.cos(rz), -np.sin(rz), 0], [np.sin(rz), np.cos(rz), 0], [0, 0, 1]])
+R = Rx @ Ry @ Rz; T = np.array([0, 0, 1050.0]); C = -R.T @ T; LIFT = abs(C[2]) / (abs(C[2]) - PT)  # a raised card covers the area it projects to on the floor
 def card(i, cx, cy, ang):
     # Exact pixel slices at 50 px/mm: cv2.fillPoly would grow every shape by about half a pixel.
     Z = 50; tx = np.full((round(CH * Z), round(CW * Z), 3), (232, 236, 236), np.uint8)
     def rect(x, y, w, hh, col): tx[round(y * Z):round((y + hh) * Z), round(x * Z):round((x + w) * Z)] = col
-    rect(m, m, CW - 2 * m, CH - 2 * m, (32, 30, 30)); rect(m + b, m + b, CW - 2 * (m + b), CH - 2 * (m + b), (232, 236, 236))
+    g = PG; rect(m - g, m - g, CW - 2 * m + 2 * g, CH - 2 * m + 2 * g, (32, 30, 30)); rect(m + b + g, m + b + g, CW - 2 * (m + b + g), CH - 2 * (m + b + g), (232, 236, 236))
     gx = m + b + qz; cw, ch = (CW - 2 * gx) / 6, (CH - 2 * gx) / 3
     for k, v in enumerate(codes[i]):
         if v == '1': rect(gx + k % 6 * cw, gx + k // 6 * ch, cw, ch, (32, 30, 30))
-    k = S / Z; c, s = np.cos(ang) * k, np.sin(ang) * k; ex, ey = (cx + ox) * S, (cy + oy) * S; hx, hy = CW * Z / 2, CH * Z / 2
+    k = S / Z * PK * LIFT; cx, cy = [(v + o - h - q) * LIFT + h + q - o for v, o, h, q in ((cx, ox, TW / 2, C[0]), (cy, oy, TH / 2, C[1]))]; c, s = np.cos(ang) * k, np.sin(ang) * k; ex, ey = (cx + ox) * S, (cy + oy) * S; hx, hy = CW * Z / 2, CH * Z / 2
     # Pixel centres sit at +0.5 on both sides of the mapping.
     A = np.array([[c, -s, ex - c * hx + s * hy + (c - s) / 2 - .5], [s, c, ey - s * hx - c * hy + (s + c) / 2 - .5]])
     tx = cv2.GaussianBlur(tx, (0, 0), Z / S / 2.5); size = (im.shape[1], im.shape[0])
@@ -47,10 +51,8 @@ spots = [(xs[2] + 170, Y0 + 95, 0.2), (tab + 80, Y0 + 40, -0.4), (xs[4] - 80, Ht
 if ncards == 1: spots[0] = (xs[2] - 90, Y0 + 90, 0.15)
 for i in range(ncards): card(i, *spots[i])
 # Camera: 4032x3024, slight lens distortion, tilted.
-w, hh = 4032, 3024; f = 3000; t = np.radians(tilt); ry = np.radians(tilt * 0.6); rz = np.radians(3)
-Rx = np.array([[1, 0, 0], [0, np.cos(t), -np.sin(t)], [0, np.sin(t), np.cos(t)]]); Ry = np.array([[np.cos(ry), 0, np.sin(ry)], [0, 1, 0], [-np.sin(ry), 0, np.cos(ry)]]); Rz = np.array([[np.cos(rz), -np.sin(rz), 0], [np.sin(rz), np.cos(rz), 0], [0, 0, 1]])
-R = Rx @ Ry @ Rz; K = np.array([[f, 0, w / 2], [0, f, hh / 2], [0, 0, 1]])
-T = np.array([0, 0, 1050.0]); H = K @ np.column_stack([R[:, 0], R[:, 1], T]) @ np.array([[1 / S, 0, -TW / 2], [0, 1 / S, -TH / 2], [0, 0, 1]])
+K = np.array([[f, 0, w / 2], [0, f, hh / 2], [0, 0, 1]])
+H = K @ np.column_stack([R[:, 0], R[:, 1], T]) @ np.array([[1 / S, 0, -TW / 2], [0, 1 / S, -TH / 2], [0, 0, 1]])
 Hi = np.linalg.inv(H); u, v = np.meshgrid(np.arange(w) + .5, np.arange(hh) + .5); r = np.hypot(w, hh) / 2; du, dv = (u - w / 2) / r, (v - hh / 2) / r; k = 1 + 0.004 * (du**2 + dv**2)
 X = np.stack([du * k * r + w / 2, dv * k * r + hh / 2, np.ones_like(u)], -1) @ Hi.T
 ph = cv2.remap(im.astype(np.float32), (X[..., 0] / X[..., 2] - .5).astype(np.float32), (X[..., 1] / X[..., 2] - .5).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)

@@ -1,6 +1,6 @@
 // Photo -> outline in millimetres.
-import { CARD } from './card.js';
-import { solveCamera } from './solve.js';
+import { CARD, FRAME } from './card.js';
+import { solveCamera, lowerPlane } from './solve.js';
 import { toGray, detectCards, segment, edgeAt, fitLine, meet } from './vision.js';
 
 export function simplify(P, eps) {
@@ -54,19 +54,23 @@ function edges(V) {
 const mainAngle = E => { let s = 0, c = 0; for (const e of E) { s += e.L * Math.sin(4 * e.ang); c += e.L * Math.cos(4 * e.ang); } return Math.atan2(s, c) / 4; };
 
 /**
- * opts: cardW, cardH = measured size of the printed card; calibrated; square = the sheet has square corners;
+ * opts: frames = { cardId: [w, h] } measured black frames; thickness = card thickness, mm; f35 = focal length (35 mm terms); square = the sheet has square corners;
  * tolerance = colour tolerance (null = automatic); cards = manual cards.
  */
 export function measure(img, opts = {}, progress = () => {}) {
   const G = toGray(img), found = opts.cards || detectCards(img, G);
   if (!found.length) return { error: 'nocard' };
-  const kx = (opts.cardW || CARD.w) / CARD.w, ky = (opts.cardH || CARD.h) / CARD.h;
-  const cards = found.map(c => ({ img: c.img, ref: c.ref.map(p => [p[0] * kx, p[1] * ky]) }));
+  const cards = found.map(c => {
+    const size = opts.frames?.[c.id]; if (!size) return { img: c.img, ref: c.ref };
+    const x = CARD.w / 2, y = CARD.h / 2, [w, h] = size;
+    return { img: c.img, free: true, ref: c.ref.map((p, i) => i < 4 ? [x + Math.sign(p[0] - x) * w / 2, y + Math.sign(p[1] - y) * h / 2] : p) };
+  });
   let sol = solveCamera(img.width, img.height, cards);
   progress('outline');
   const seg = segment(img, found, opts.tolerance || null);
+  const flat = s => { const l = lowerPlane(s.cam, opts.thickness ?? 0, opts.f35 || 26); return { ...s, cam: l.cam, height: l.Z }; };
   const out = { cards: found, seg, solve: sol, opts };
-  if (!seg || seg.contour.length < 40) return { ...out, ...frame(img, sol, sol.theta, null), poly: null };
+  if (!seg || seg.contour.length < 40) { sol = flat(sol); return { ...out, solve: sol, ...frame(img, sol, sol.theta, null), poly: null }; }
   let E = null;
   for (const gate of opts.square === false ? [0] : [10, 4, 2, 1.2]) {
     E = outline(img, sol.cam, seg.contour); E.forEach(e => { e.pts = sampleEdge(img, sol.cam, e.a, e.b); });
@@ -76,6 +80,7 @@ export function measure(img, opts = {}, progress = () => {}) {
     if (run.length > 3) sol = solveCamera(img.width, img.height, cards, run.map(e => ({ pts: e.pts, axis: Math.abs(Math.cos(e.ang - th)) > 0.7 ? 0 : 1 })), sol.cam, th);
     progress('refine');
   }
+  sol = flat(sol);
   E = outline(img, sol.cam, seg.contour); E.forEach(e => { e.pts = sampleEdge(img, sol.cam, e.a, e.b); });
   const th = opts.square === false ? mainAngle(E) : sol.theta, f = frame(img, sol, th, E);
   return { ...out, solve: sol, ...f, scale: sol.cam.mmPerPx(img.width / 2, img.height / 2) };
@@ -91,6 +96,7 @@ function frame(img, sol, th, E) {
     // Once the corners are clean, the short edges (slot ends) can be measured again along their full length.
     for (let k = 0; k < 3; k++) {
       poly = build(E.map(e => ({ ...e, a: rot(e.a), b: rot(e.b), mm: e.pts.map(p => rot(cam.toMM(...p))) })));
+      poly = tidy(poly);
       E = edges(poly.map(p => [C * p[0] - S * p[1], S * p[0] + C * p[1]])); E.forEach(e => { e.pts = sampleEdge(img, cam, e.a, e.b); });
     }
     o = [Math.min(...poly.map(p => p[0])), Math.min(...poly.map(p => p[1]))]; poly = poly.map(p => [p[0] - o[0], p[1] - o[1]]);
@@ -98,6 +104,12 @@ function frame(img, sol, th, E) {
   const toMM = (x, y) => { const p = rot(cam.toMM(x, y)); return [p[0] - o[0], p[1] - o[1]]; };
   const toPx = (X, Y) => { X += o[0]; Y += o[1]; return cam.toPx(C * X - S * Y, S * X + C * Y); };
   return { poly, toMM, toPx, angle: t };
+}
+
+/** Drops vertices that are noise rather than cardboard: slivers under 0.7 mm, and ripples under 1.7 mm made of short pieces. */
+function tidy(P) {
+  const fine = new Set(simplify(P, 0.7)), coarse = new Set(simplify(P, 1.7)), n = P.length, L = i => Math.hypot(P[(i + 1) % n][0] - P[i % n][0], P[(i + 1) % n][1] - P[i % n][1]);
+  return P.filter((_, i) => fine.has(i) && (coarse.has(i) || Math.min(L(i), L(i + n - 1)) > 7));
 }
 
 function build(E) {
@@ -129,7 +141,7 @@ function build(E) {
       const x = s > 0.3 && p.L > e.L && q.L > e.L * 0.6 && meet(p.c, [p.c[0] + p.d[0], p.c[1] + p.d[1]], q.c, [q.c[0] + q.d[0], q.c[1] + q.d[1]]);
       if (!x) continue;
       const u = Math.max(0, Math.min(1, ((x[0] - e.a[0]) * (e.b[0] - e.a[0]) + (x[1] - e.a[1]) * (e.b[1] - e.a[1])) / (e.L * e.L || 1)));
-      if (Math.hypot(e.a[0] + u * (e.b[0] - e.a[0]) - x[0], e.a[1] + u * (e.b[1] - e.a[1]) - x[1]) > 2) continue;
+      if (Math.hypot(e.a[0] + u * (e.b[0] - e.a[0]) - x[0], e.a[1] + u * (e.b[1] - e.a[1]) - x[1]) > 2.4) continue;
       p.b = q.a = [x[0], x[1]]; p.L = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]); q.L = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]);
       F.splice(i, 1); again = true; break;
     }
@@ -170,8 +182,8 @@ export function size(pts) { const x = pts.map(p => p[0]), y = pts.map(p => p[1])
 
 /** Expected error (about 95 %) of the overall width and height, mm. */
 export function uncertainty(m, W, H) {
-  const tol = (m.opts.calibrated ? 0.1 : 0.25) / Math.sqrt(m.cards.length);
-  const one = (a, b, L, ang) => 2 * Math.hypot(m.solve.sigma(m.toPx(...a), m.toPx(...b)), 0.3, tol / 1.5 * L * Math.hypot(Math.cos(ang) / CARD.w, Math.sin(ang) / CARD.h));
+  const tol = Math.hypot(...m.cards.map(c => m.opts.frames?.[c.id] ? 0.1 : 0.25)) / m.cards.length;
+  const one = (a, b, L, ang) => 2 * Math.hypot(m.solve.sigma(m.toPx(...a), m.toPx(...b)), 0.3, tol / 1.5 * L * Math.hypot(Math.cos(ang) / FRAME.w, Math.sin(ang) / FRAME.h));
   return [one([0, H / 2], [W, H / 2], W, m.angle), one([W / 2, 0], [W / 2, H], H, m.angle + Math.PI / 2)];
 }
 

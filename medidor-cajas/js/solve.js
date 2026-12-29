@@ -56,12 +56,27 @@ export class Camera {
 }
 
 /**
- * cards: [{ img: [[x,y]..], ref: [[X,Y]..] }]; the first one fixes the origin.
+ * Height of the camera over the plane, mm. f35 = focal length in 35 mm terms. It only feeds the
+ * card-thickness correction, where even a 20 % error in the focal length is about 0.1 mm per metre.
+ */
+export function cameraHeight(cam, f35) {
+  const f = f35 / 43.27 * 2, m = cam.inv, c = i => [m[i] / f, m[i + 3] / f, m[i + 6]], [a, b, t] = [c(0), c(1), c(2)], L = (Math.hypot(...a) + Math.hypot(...b)) / 2;
+  return Math.abs((a[1] * b[2] - a[2] * b[1]) * t[0] + (a[2] * b[0] - a[0] * b[2]) * t[1] + (a[0] * b[1] - a[1] * b[0]) * t[2]) / L ** 3;
+}
+/** The card's pattern sits `t` mm above the sheet; seen from height Z the sheet is (Z + t) / Z larger than it seems. */
+export function lowerPlane(cam, t, f35) {
+  const Z = cameraHeight(cam, f35), s = 1 + t / Z;
+  return { cam: new Camera(cam.W, cam.Hh, cam.h.map((v, i) => i < 6 ? v * s : v), cam.k1), Z };
+}
+
+/**
+ * cards: [{ img: [[x,y]..], ref: [[X,Y]..], free }]; the first one fixes the origin.
+ * free: the outer frame size was measured, so the inner corners (ref[4..7]) take an unknown size of their own.
  * edges: [{ pts: [[x,y]..], axis: 0|1 }] edges parallel to the sheet's x (0) or y (1) axis; theta is the sheet's angle.
  */
 export function solveCamera(W, H, cards, edges = [], prev = null, theta = 0) {
   const R = Math.hypot(W, H) / 2, n = p => [(p[0] - W / 2) / R, (p[1] - H / 2) / R];
-  const cs = cards.map(c => ({ img: c.img.map(n), ref: c.ref })), es = edges.map(e => ({ ...e, p: e.pts.map(n) }));
+  const cs = cards.map(c => ({ img: c.img.map(n), ref: c.ref, free: c.free })), es = edges.map(e => ({ ...e, p: e.pts.map(n) }));
   let cam = prev || new Camera(W, H, homography(cs[0].img, cs[0].ref).slice(0, 8));
   const p = [...cam.h, cam.k1, theta];
   for (const c of cs.slice(1)) {
@@ -70,6 +85,13 @@ export function solveCamera(W, H, cards, edges = [], prev = null, theta = 0) {
     const mean = P => P.reduce((s, v) => [s[0] + v[0] / P.length, s[1] + v[1] / P.length], [0, 0]), mq = mean(Q), mr = mean(r);
     p.push(t, mq[0] - (Math.cos(t) * mr[0] - Math.sin(t) * mr[1]), mq[1] - (Math.sin(t) * mr[0] + Math.cos(t) * mr[1]));
   }
+  // Printers spread or shrink the ink, so a measured outer frame says nothing exact about the inner one.
+  const F = p.length, fc = cs.find(c => c.free);
+  if (fc) p.push((fc.ref[5][0] - fc.ref[4][0]) / 2, (fc.ref[7][1] - fc.ref[4][1]) / 2);
+  const refAt = (p, c, j) => {
+    if (!c.free || j < 4) return c.ref[j];
+    const [a, , b] = c.ref; return [(a[0] + b[0]) / 2 + (j === 5 || j === 6 ? 1 : -1) * p[F], (a[1] + b[1]) / 2 + (j > 5 ? 1 : -1) * p[F + 1]];
+  };
   const mm = cam.mmPerPx(...cards[0].img[0]), sc = 0.12 * mm, w = es.map(e => e.p.map(() => 1));
   const map = (p, [u, v]) => { const k = 1 + p[8] * (u * u + v * v), x = u * k, y = v * k, d = p[6] * x + p[7] * y + 1; return [(p[0] * x + p[1] * y + p[2]) / d, (p[3] * x + p[4] * y + p[5]) / d]; };
   const edgeRes = (p, e, i) => {
@@ -83,7 +105,7 @@ export function solveCamera(W, H, cards, edges = [], prev = null, theta = 0) {
   const residuals = p => {
     const r = [];
     cs.forEach((c, i) => c.img.forEach((q, j) => {
-      const m = map(p, q); let [X, Y] = c.ref[j];
+      const m = map(p, q); let [X, Y] = refAt(p, c, j);
       if (i) { const o = 10 + (i - 1) * 3, C = Math.cos(p[o]), S = Math.sin(p[o]); [X, Y] = [C * X - S * Y + p[o + 1], S * X + C * Y + p[o + 2]]; }
       r.push((m[0] - X) / sc, (m[1] - Y) / sc);
     }));
@@ -91,7 +113,7 @@ export function solveCamera(W, H, cards, edges = [], prev = null, theta = 0) {
     r.push(p[8] / 0.01, es.length ? 0 : p[9] - theta);
     return r;
   };
-  const step = p.map((v, i) => i === 6 || i === 7 ? 1e-6 : i === 8 ? 1e-6 : i === 9 || (i > 9 && (i - 10) % 3 === 0) ? 1e-6 : 1e-4);
+  const step = p.map((v, i) => i === 6 || i === 7 ? 1e-6 : i === 8 ? 1e-6 : i === 9 || (i > 9 && i < F && (i - 10) % 3 === 0) ? 1e-6 : 1e-4);
   const normal = (p, r) => {
     const J = p.map((v, i) => { const q = [...p]; q[i] += step[i]; const s = residuals(q); return s.map((x, k) => (x - r[k]) / step[i]); });
     return [J.map(a => J.map(b => { let s = 0; for (let k = 0; k < r.length; k++) s += a[k] * b[k]; return s; })), J.map(a => { let s = 0; for (let k = 0; k < r.length; k++) s += a[k] * r[k]; return s; })];

@@ -48,3 +48,5 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--or)}input[type=c
 #pop{position:fixed;z-index:9;max-width:min(320px,calc(100vw - 24px));background:#1F2123;color:#F1F3F1;font-size:14px;line-height:1.45;padding:10px 12px;border-radius:8px;border-top:3px solid var(--or);box-shadow:0 8px 24px rgba(0,0,0,.3);pointer-events:none}
 .cprev svg{display:block;width:min(100%,85.6mm);height:auto;margin:4px auto 10px;filter:drop-shadow(0 2px 5px rgba(0,0,0,.25))}
 .how{margin-top:12px;border-top:1px solid var(--line)}.how summary{font-size:16px}.how ul{margin:4px 0 0;padding-inline-start:20px;font-size:15px}.how li{margin-bottom:6px}
+dialog{width:min(440px,calc(100vw - 32px));border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--panel);color:var(--ink)}dialog::backdrop{background:rgba(15,17,18,.55)}
+.note.bad{color:var(--bad);font-weight:600}.fr{margin:14px 0 0}.fr+.row .f{margin-top:6px}

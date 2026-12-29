@@ -1,9 +1,10 @@
 import { T } from './i18n.js';
-import { CARD, NAMES, cardPath, cardSTL, cardPDF } from './card.js';
+import { CARD, FRAME, NAMES, cardPath, cardSTL, cardPDF } from './card.js';
 import { toDXF, toSVG, extent } from './dxf.js';
+import { focal35 } from './exif.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
-const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', cw: CARD.w, ch: CARD.h, units: 'mm', round: '0.5', dims: false, square: true, name: '', id: 0 };
+const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', frames: {}, thickness: 1, units: 'mm', round: '0.5', dims: false, square: true, name: '', id: 0 };
 let set = { ...DEF }; try { set = { ...DEF, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* storage unavailable */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch { /* storage unavailable */ } };
 const t = k => T[set.lang][k] ?? k;
@@ -19,10 +20,10 @@ async function send(msg, transfer = []) {
   if (worker) worker.postMessage(msg, transfer);
   else setTimeout(() => { try { local(msg, onMsg); } catch (x) { failed({ code: 'crash', detail: String(x) }); } }, 30);
 }
-const opts = () => ({ cardW: set.cw, cardH: set.ch, calibrated: set.cw !== CARD.w || set.ch !== CARD.h, square: set.square, tolerance: tolerance });
+const opts = () => ({ frames: set.frames, thickness: set.thickness, f35, cardId: set.id, square: set.square, tolerance: tolerance });
 
 /* ---------- State ---------- */
-let photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
+let f35 = null, checked = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
 let D = { shapes: [], sx: 1, sy: 1, cal: {} }, hist = [], sel = null, draft = null, corners = [], view = { k: 1, x: 0, y: 0 };
 const stage = s => { app.dataset.stage = s; }, copy = o => JSON.parse(JSON.stringify(o));
 const push = () => { hist.push(copy(D)); if (hist.length > 100) hist.shift(); };
@@ -32,6 +33,7 @@ function message(k) { $('msg').hidden = !k; $('msg').textContent = k ? t(k) : ''
 async function open(file) {
   message(''); busy('p.load'); saved('');
   let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { $('busy').hidden = true; if (!photo) stage('start'); else if (app.dataset.stage === 'busy') stage('done'); return message('e.decode'); }
+  f35 = focal35(await file.slice(0, 262144).arrayBuffer());
   const s = Math.min(1, 4096 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
   const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
   photo = c; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {} }; hist = []; sel = null; corners = []; stage('busy'); resize();
@@ -44,7 +46,7 @@ function failed(m) {
   if (m.code === 'nocard' || m.code === 'badcorners') { corners = []; stage('corners'); setTool('corners'); resize(); fit(); } else if (!res) { photo = null; stage('start'); }
 }
 function show(m) {
-  $('busy').hidden = true; message(''); res = m; bounds = m.bounds; corners = [];
+  $('busy').hidden = true; message(''); res = m; checked = false; $('tapeMsg').textContent = ''; bounds = m.bounds; corners = [];
   bg = document.createElement('canvas'); bg.width = m.flat.width; bg.height = m.flat.height; bg.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.flat.data), m.flat.width, m.flat.height), 0, 0); m.flat = null;
   D = { shapes: [...(m.poly ? [{ type: 'poly', layer: 'CUT', pts: m.poly }] : []), ...m.creases.map(pts => ({ type: 'line', layer: 'CREASE', pts }))], sx: 1, sy: 1, cal: {} }; hist = []; sel = null;
   $('tol').value = m.tolerance || 20; stage('done'); setTool(m.poly ? 'move' : 'outline'); resize(); fit(); refresh();
@@ -177,7 +179,7 @@ function refresh() {
   document.querySelectorAll('.lg').forEach(e => { e.hidden = !done; }); document.querySelectorAll('.u').forEach(e => { e.textContent = set.units; });
   const has = done && D.shapes.length > 0; ['dxf', 'svg', 'copy'].forEach(i => { $(i).disabled = !has; });
   $('big').textContent = '—'; $('est').textContent = ''; if (has) { const b = extent(outShapes()), e = errors(); $('big').textContent = `${len(b.w)} × ${len(b.h)} ${set.units}`; $('est').textContent = `${t('est')(len(e[0]), len(e[1]), set.units)}. ${t('cards')(res.cards.length)}.${D.cal.x || D.cal.y ? ' ' + t('ctrue') + '.' : ''}`; }
-  const s = sel?.e !== undefined && D.shapes[sel.s]; const L = s && segs(s)[sel.e].map(i => outShapes()[sel.s].pts[i]); $('sel').textContent = L ? `${t('selLen')}: ${len(dist(...L))} ${set.units}` : t('noSel'); $('real').disabled = $('apply').disabled = !L;
+  options($('what')); $('real').disabled = $('apply').disabled = !has;
   $('tolV').textContent = tolerance ? tolerance : `${t('auto')} (${res?.tolerance || '–'})`;
   const w = []; if (res && done) { if (!D.shapes.some(o => o.type === 'poly')) w.push(['w.nopoly', 1]); else { if (res.touchesBorder) w.push(['w.border', 1]); if (res.poly && res.contrast < 9) w.push(['w.contrast', 1]); } if (Math.max(...res.cards.map(c => c.px)) < 130) w.push(['w.small', 1]); if (D.shapes.some(o => o.layer === 'CREASE')) w.push(['w.creases', 0]); }
   $('warn').replaceChildren(...w.map(([k, bad]) => { const li = document.createElement('li'); li.textContent = t(k); if (bad) li.className = 'bad'; return li; })); draw();
@@ -185,11 +187,11 @@ function refresh() {
 const list = (id, a) => $(id).replaceChildren(...a.map(s => { const li = document.createElement('li'); li.textContent = s; return li; }));
 function cardView() {
   $('cprev').innerHTML = `<svg viewBox="0 0 ${CARD.w} ${CARD.h}" role="img" aria-label="${t('design')} ${NAMES[set.id]}"><rect width="${CARD.w}" height="${CARD.h}" rx="${CARD.r}" fill="#fff"/><path d="${cardPath(set.id)}" fill="#151515" shape-rendering="crispEdges"/></svg>`;
-  $('ids').replaceChildren(...NAMES.map((n, i) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-label', `${t('design')} ${n}`); b.setAttribute('aria-pressed', i === set.id); b.onclick = () => { set.id = i; save(); cardView(); $('ids').children[i].focus(); }; return b; }));
+  $('ids').replaceChildren(...NAMES.map((n, i) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-label', `${t('design')} ${n}`); b.setAttribute('aria-pressed', i === set.id); b.onclick = () => { set.id = i; save(); cardView(); frameView(); $('ids').children[i].focus(); }; return b; }));
 }
 function language() {
   document.documentElement.lang = set.lang === 'es' ? 'es-MX' : 'en'; document.title = t('title'); document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === set.lang));
-  list('tips', t('tips')); list('print', t('print')); cv.setAttribute('aria-label', t('canvas')); $('name').placeholder = t('defName'); if ($('msg').dataset.k) message($('msg').dataset.k); buildTools(); cardView(); refresh();
+  list('tips', t('tips')); list('print', t('print')); cv.setAttribute('aria-label', t('canvas')); $('name').placeholder = t('defName'); if ($('msg').dataset.k) message($('msg').dataset.k); buildTools(); cardView(); frameView(); refresh();
 }
 const mq = matchMedia('(prefers-color-scheme: dark)');
 function theme() { const host = document.documentElement.dataset.theme, m = set.theme || host || (mq.matches ? 'dark' : 'light'); document.documentElement.dataset.mode = m; document.querySelectorAll('[data-th]').forEach(b => b.setAttribute('aria-pressed', b.dataset.th === m)); draw(); }
@@ -210,22 +212,45 @@ $('demo').onclick = async () => { busy('p.load'); try { open(await (await fetch(
 for (const el of [$('drop'), $('stage')]) { el.ondragover = e => { e.preventDefault(); el.classList.add('over'); }; el.ondragleave = () => el.classList.remove('over'); el.ondrop = e => { e.preventDefault(); el.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) open(f); }; }
 $('useCorners').onclick = () => { busy('p.card'); send({ type: 'measure', corners, opts: opts() }); };
 /** A new card size only changes the scale: keep the user's edits, unless a tape measurement already set the scale. */
-function rescale(old) { if (!res || D.cal.x || D.cal.y || (old.cw === set.cw && old.ch === set.ch)) return; if (hist.length) { const f = (set.cw / old.cw + set.ch / old.ch) / 2; scaleBy(f, f); refresh(); fit(); } else again(); }
+function rescale(f) { if (D.cal.x || D.cal.y) return; if (hist.length) { scaleBy(f, f); refresh(); fit(); } else again(); }
 function scaleBy(fx, fy) { push(); D.sx *= fx; D.sy *= fy; for (const o of D.shapes) { if (o.c) { o.c = [o.c[0] * fx, o.c[1] * fy]; o.r *= Math.sqrt(fx * fy); } else o.pts = o.pts.map(p => [p[0] * fx, p[1] * fy]); } }
 const again = () => { if (res) { busy('p.card'); send({ type: 'measure', opts: opts() }); } };
 $('redo').onclick = again; $('tol').oninput = e => { tolerance = +e.target.value; $('tolV').textContent = tolerance; };
 $('square').checked = set.square; $('square').onchange = e => { set.square = e.target.checked; save(); };
-for (const [id, k, lo, hi, def] of [['cw', 'cw', 80, 91, CARD.w], ['ch', 'ch', 50, 58, CARD.h]]) { $(id).value = set[k].toFixed(2); $(id).onchange = e => { const v = +e.target.value, old = { cw: set.cw, ch: set.ch }; set[k] = v >= lo && v <= hi ? v : def; e.target.value = set[k].toFixed(2); save(); rescale(old); }; }
-$('apply').onclick = () => {
-  const v = num(+$('real').value), s = sel && D.shapes[sel.s]; if (!(v > 0) || !s) return; const [A, B] = segs(s)[sel.e].map(i => s.pts[i]), dx = Math.abs(A[0] - B[0]), dy = Math.abs(A[1] - B[1]), f = v / dist(A, B); if (f < 0.5 || f > 2) return;
-  const c = copy(D.cal); let fx = f, fy = f; if (dx > 5 * dy) { if (c.y) fy = 1; c.x = v; } else if (dy > 5 * dx) { if (c.x) fx = 1; c.y = v; } else c.x = c.y = v;
-  scaleBy(fx, fy); D.cal = c; $('real').value = ''; refresh(); fit(); saved(t('scaled'));
+function frameView() { const f = set.frames[set.id]; $('fw').value = f ? f[0].toFixed(2) : ''; $('fh').value = f ? f[1].toFixed(2) : ''; $('fw').placeholder = FRAME.w.toFixed(2); $('fh').placeholder = FRAME.h.toFixed(2); $('frameP').className = 'k fr'; $('frameP').textContent = t('frameP')(NAMES[set.id], !!f); }
+$('fw').onchange = $('fh').onchange = () => {
+  const old = set.frames[set.id], val = i => $(i).value === '' ? null : +$(i).value, w = val('fw'), h = val('fh');
+  if ((w !== null && Math.abs(w - FRAME.w) > 3) || (h !== null && Math.abs(h - FRAME.h) > 3)) { $('frameP').className = 'note bad fr'; $('frameP').textContent = t('frameBad'); return; } // most likely the whole card was measured
+  if (w !== null && h !== null) set.frames[set.id] = [w, h]; else if (w === null && h === null) delete set.frames[set.id]; else return;
+  save(); frameView(); const now = set.frames[set.id], r = f => f ? (f[0] / FRAME.w + f[1] / FRAME.h) / 2 : 1; if (res?.cards.some(c => c.id === set.id)) rescale(1 + (r(now) / r(old) - 1) / res.cards.length);
 };
+$('thick').value = set.thickness; $('thick').onchange = e => { const d = +e.target.value - set.thickness; set.thickness = +e.target.value; save(); if (res) rescale(1 + d / res.height); };
+/** Things a tape can measure: the overall size, or the selected line. */
+function options(el) {
+  const line = sel?.e !== undefined && D.shapes[sel.s]?.pts, prev = el.value, had = el.dataset.line === '1', O = line && outShapes()[sel.s].pts, b = D.shapes.length ? extent(outShapes()) : { w: 0, h: 0 }, L = O && segs(D.shapes[sel.s])[sel.e].map(i => O[i]);
+  const list = [['w', 'allW', b.w], ['h', 'allH', b.h], ...(L ? [['line', 'selL', dist(...L)]] : [])]; el.replaceChildren(...list.map(([v, k, l]) => new Option(`${t(k)}: ${len(l)} ${set.units}`, v)));
+  el.dataset.line = L ? '1' : ''; el.value = L && !had ? 'line' : list.some(l => l[0] === prev) ? prev : b.w >= b.h ? 'w' : 'h';
+}
+/** Rescales the drawing to a tape reading. Returns an error key, or null when done. */
+function tape(what, input) {
+  const v = num(+input); if (!(v > 0)) return 'e.tapeNone';
+  let dx, dy; if (what === 'line') { const s = D.shapes[sel.s], [A, B] = segs(s)[sel.e].map(i => s.pts[i]); dx = Math.abs(A[0] - B[0]); dy = Math.abs(A[1] - B[1]); } else { const b = extent(D.shapes); [dx, dy] = what === 'w' ? [b.w, 0] : [0, b.h]; }
+  const f = v / Math.hypot(dx, dy); if (f < 0.9 || f > 1.1) return 'e.tape';
+  const c = copy(D.cal); let fx = f, fy = f; if (dx > 5 * dy) { if (c.y) fy = 1; c.x = v; } else if (dy > 5 * dx) { if (c.x) fx = 1; c.y = v; } else c.x = c.y = v;
+  scaleBy(fx, fy); D.cal = c; refresh(); fit(); $('tapeMsg').className = 'note'; $('tapeMsg').textContent = t('scaled')((f > 1 ? '+' : '') + nf((f - 1) * 100, 2)); return null;
+}
+$('apply').onclick = () => { const e = tape($('what').value, $('real').value); if (e) { $('tapeMsg').className = 'note bad'; $('tapeMsg').textContent = t(e); } else $('real').value = ''; };
 $('real').onkeydown = e => { if (e.key === 'Enter') $('apply').click(); };
+/* The tape check comes before the first download of each drawing, unless it is already done or skipped. */
+let pending = null;
+function guarded(go) { if (checked || D.cal.x || D.cal.y) return go(); pending = go; options($('what2')); $('real2').value = ''; $('askMsg').textContent = ''; $('ask').showModal(); $('real2').focus(); }
+$('askOk').onclick = () => { const e = tape($('what2').value, $('real2').value); $('askMsg').textContent = e ? t(e) : ''; if (!e) { $('ask').close(); pending(); } };
+$('askSkip').onclick = () => { checked = true; $('ask').close(); pending(); }; $('askNo').onclick = () => $('ask').close();
+$('real2').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('askOk').click(); } };
 $('name').value = set.name; $('name').oninput = e => { set.name = e.target.value; save(); };
 $('units').value = set.units; $('units').onchange = e => { set.units = e.target.value; save(); refresh(); }; $('round').value = set.round; $('round').onchange = e => { set.round = e.target.value; save(); refresh(); };
 $('dims').checked = set.dims; $('dims').onchange = e => { set.dims = e.target.checked; save(); };
-$('dxf').onclick = () => download(`${fname()}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims }), 'application/dxf'); $('svg').onclick = () => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml');
+$('dxf').onclick = () => guarded(() => download(`${fname()}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims }), 'application/dxf')); $('svg').onclick = () => guarded(() => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml'));
 document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${NAMES[set.id]}-${b.dataset.stl}.stl`, cardSTL(set.id, b.dataset.stl), 'model/stl'); }); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
 $('copy').onclick = async () => { const b = extent(outShapes()), e = errors(); try { await navigator.clipboard.writeText(t('summary')(set.name || t('defName'), len(b.w), len(b.h), set.units, len(e[0]), len(e[1]))); saved(t('copied')); } catch { /* clipboard refused */ } };
 $('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {} }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; save(); message(''); stage('start'); refresh(); scrollTo(0, 0); };
