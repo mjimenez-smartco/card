@@ -54,7 +54,7 @@ function edges(V) {
 const mainAngle = E => { let s = 0, c = 0; for (const e of E) { s += e.L * Math.sin(4 * e.ang); c += e.L * Math.cos(4 * e.ang); } return Math.atan2(s, c) / 4; };
 
 /**
- * opts: frames = { cardId: [w, h] } measured black frames; thickness = card thickness, mm; f35 = focal length (35 mm terms); square = the sheet has square corners;
+ * opts: frame = [w, h] measured black frame; thickness = card thickness, mm; f35 = focal length (35 mm terms); square = the sheet has square corners;
  * tolerance = colour tolerance (null = automatic); cards = manual cards.
  */
 export function measure(img, opts = {}, progress = () => {}) {
@@ -62,7 +62,7 @@ export function measure(img, opts = {}, progress = () => {}) {
   if (!found.length) return { error: 'nocard' };
   img.blur = Math.max(...found.map(c => blurAt(G, c.H))); // soft edges need a gentler threshold
   const cards = found.map(c => {
-    const size = opts.frames?.[c.id]; if (!size) return { img: c.img, ref: c.ref };
+    const size = opts.frame; if (!size) return { img: c.img, ref: c.ref };
     const x = CARD.w / 2, y = CARD.h / 2, [w, h] = size;
     return { img: c.img, free: true, ref: c.ref.map((p, i) => i < 4 ? [x + Math.sign(p[0] - x) * w / 2, y + Math.sign(p[1] - y) * h / 2] : p) };
   });
@@ -183,7 +183,8 @@ export function size(pts) { const x = pts.map(p => p[0]), y = pts.map(p => p[1])
 
 /** Expected error (about 95 %) of the overall width and height, mm. */
 export function uncertainty(m, W, H) {
-  const tol = Math.hypot(...m.cards.map(c => m.opts.frames?.[c.id] ? 0.1 : 0.25)) / m.cards.length;
+  // Cards from one printer share its size error, so more cards do not average it out.
+  const tol = m.opts.frame ? 0.1 : 0.25;
   // Blur shifts every edge, the card's included; the factor comes from blurred test photos.
   const soft = Math.max(0, m.blur - 1.5) * m.scale * 4;
   const one = (a, b, L, ang) => 2 * Math.hypot(soft, m.solve.sigma(m.toPx(...a), m.toPx(...b)), 0.3, tol / 1.5 * L * Math.hypot(Math.cos(ang) / FRAME.w, Math.sin(ang) / FRAME.h));

@@ -1,11 +1,12 @@
 import { T } from './i18n.js';
-import { CARD, FRAME, NAMES, cardPath, cardSTL, cardPDF } from './card.js';
+import { CARD, FRAME, cardPath, gaugePath, fluteFromCount, cardSTL, cardPDF } from './card.js';
 import { toDXF, toSVG, extent } from './dxf.js';
 import { focal35 } from './exif.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
-const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', sizes: {}, thickness: 1, units: 'mm', round: '0.5', dims: false, square: true, name: '', id: 0 };
+const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '0.5', dims: false, square: true, name: '' };
 let set = { ...DEF }; try { set = { ...DEF, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* storage unavailable */ }
+if (set.sizes?.[0]) set.size = set.sizes[0]; delete set.sizes; delete set.id; // from the version with cards A to D
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch { /* storage unavailable */ } };
 const t = k => T[set.lang][k] ?? k;
 
@@ -20,7 +21,7 @@ async function send(msg, transfer = []) {
   if (worker) worker.postMessage(msg, transfer);
   else setTimeout(() => { try { local(msg, onMsg); } catch (x) { failed({ code: 'crash', detail: String(x) }); } }, 30);
 }
-const opts = () => ({ frames: set.sizes, thickness: set.thickness, f35, cardId: set.id, square: set.square, tolerance: tolerance });
+const opts = () => ({ frame: set.size, thickness: set.thickness, f35, square: set.square, tolerance: tolerance });
 
 /* ---------- State ---------- */
 let f35 = null, checked = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
@@ -36,7 +37,7 @@ async function open(file) {
   f35 = focal35(await file.slice(0, 262144).arrayBuffer());
   const s = Math.min(1, 4096 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
   const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
-  photo = c; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {} }; hist = []; sel = null; corners = []; stage('busy'); resize();
+  flute(''); $('count').value = $('countMsg').textContent = ''; photo = c; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {} }; hist = []; sel = null; corners = []; stage('busy'); resize();
   const d = g.getImageData(0, 0, c.width, c.height).data.buffer;
   send({ type: 'photo', data: d, width: c.width, height: c.height, opts: opts() }, [d]);
 }
@@ -190,12 +191,12 @@ function refresh() {
 }
 const list = (id, a) => $(id).replaceChildren(...a.map(s => { const li = document.createElement('li'); li.textContent = s; return li; }));
 function cardView() {
-  $('cprev').innerHTML = `<svg viewBox="0 0 ${CARD.w} ${CARD.h}" role="img" aria-label="${t('design')} ${NAMES[set.id]}"><rect width="${CARD.w}" height="${CARD.h}" rx="${CARD.r}" fill="#fff"/><path d="${cardPath(set.id)}" fill="#151515" shape-rendering="crispEdges"/></svg>`;
-  $('ids').replaceChildren(...NAMES.map((n, i) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-label', `${t('design')} ${n}`); b.setAttribute('aria-pressed', i === set.id); b.onclick = () => { set.id = i; save(); cardView(); frameView(); $('ids').children[i].focus(); }; return b; }));
+  const svg = (d, k, fill) => `<figure><svg viewBox="0 0 ${CARD.w} ${CARD.h}" role="img" aria-label="${t(k)}"><rect width="${CARD.w}" height="${CARD.h}" rx="${CARD.r}" fill="#fff"/><path d="${d}" fill="${fill}" shape-rendering="crispEdges"/></svg><figcaption>${t(k)}</figcaption></figure>`;
+  $('cprev').innerHTML = svg(cardPath(), 'front', '#151515') + svg(gaugePath(), 'back', '#8b9094');
 }
 function language() {
   document.documentElement.lang = set.lang === 'es' ? 'es-MX' : 'en'; document.title = t('title'); document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === set.lang));
-  list('tips', t('tips')); list('print', t('print')); cv.setAttribute('aria-label', t('canvas')); $('name').placeholder = t('defName'); if ($('msg').dataset.k) message($('msg').dataset.k); buildTools(); cardView(); frameView(); refresh();
+  list('tips', t('tips')); list('print', t('print')); list('fluteSteps', t('fluteSteps')); cv.setAttribute('aria-label', t('canvas')); $('name').placeholder = t('defName'); if ($('msg').dataset.k) message($('msg').dataset.k); buildTools(); cardView(); frameView(); refresh();
 }
 const mq = matchMedia('(prefers-color-scheme: dark)');
 function theme() { const host = document.documentElement.dataset.theme, m = set.theme || host || (mq.matches ? 'dark' : 'light'); document.documentElement.dataset.mode = m; document.querySelectorAll('[data-th]').forEach(b => b.setAttribute('aria-pressed', b.dataset.th === m)); draw(); }
@@ -221,12 +222,12 @@ function scaleBy(fx, fy) { push(); D.sx *= fx; D.sy *= fy; for (const o of D.sha
 const again = () => { if (res) { busy('p.card'); send({ type: 'measure', opts: opts() }); } };
 $('redo').onclick = again; $('tol').oninput = e => { tolerance = +e.target.value; $('tolV').textContent = tolerance; };
 $('square').checked = set.square; $('square').onchange = e => { set.square = e.target.checked; save(); };
-function frameView() { const f = set.sizes[set.id]; $('fw').value = f ? f[0] : ''; $('fh').value = f ? f[1] : ''; $('fw').placeholder = FRAME.w; $('fh').placeholder = FRAME.h; $('frameP').className = 'k fr'; $('frameP').textContent = t('frameP')(NAMES[set.id], !!f); }
+function frameView() { const f = set.size; $('fw').value = f ? f[0] : ''; $('fh').value = f ? f[1] : ''; $('fw').placeholder = FRAME.w; $('fh').placeholder = FRAME.h; $('frameP').className = 'k fr'; $('frameP').textContent = t('frameP')(!!f); }
 $('fw').onchange = $('fh').onchange = () => {
-  const old = set.sizes[set.id], val = i => $(i).value === '' ? null : +$(i).value, w = val('fw'), h = val('fh');
+  const old = set.size, val = i => $(i).value === '' ? null : +$(i).value, w = val('fw'), h = val('fh');
   if ((w !== null && Math.abs(w - FRAME.w) > 3) || (h !== null && Math.abs(h - FRAME.h) > 3)) { $('frameP').className = 'note bad fr'; $('frameP').textContent = t('frameBad'); return; } // most likely the whole card was measured
-  if (w !== null && h !== null) set.sizes[set.id] = [w, h]; else if (w === null && h === null) delete set.sizes[set.id]; else return;
-  save(); frameView(); const now = set.sizes[set.id], r = f => f ? (f[0] / FRAME.w + f[1] / FRAME.h) / 2 : 1; if (res?.cards.some(c => c.id === set.id)) rescale(1 + (r(now) / r(old) - 1) / res.cards.length);
+  if (w !== null && h !== null) set.size = [w, h]; else if (w === null && h === null) set.size = null; else return;
+  save(); frameView(); const now = set.size, r = f => f ? (f[0] / FRAME.w + f[1] / FRAME.h) / 2 : 1; if (res) rescale(r(now) / r(old));
 };
 $('thick').value = set.thickness; $('thick').onchange = e => { const d = +e.target.value - set.thickness; set.thickness = +e.target.value; save(); if (res) rescale(1 + d / res.height); };
 /** Things a tape can measure: the overall size, or the selected line. */
@@ -253,11 +254,14 @@ $('askSkip').onclick = () => { checked = true; $('ask').close(); pending(); }; $
 $('real2').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('askOk').click(); } };
 $('name').value = set.name; $('name').oninput = e => { set.name = e.target.value; save(); };
 $('units').value = set.units; $('units').onchange = e => { set.units = e.target.value; save(); refresh(); }; $('round').value = set.round; $('round').onchange = e => { set.round = e.target.value; save(); refresh(); };
+const flute = v => { set.flute = v; $('flute').value = v; save(); };
+$('flute').value = set.flute; $('flute').onchange = e => { flute(e.target.value); $('count').value = $('countMsg').textContent = ''; };
+$('count').oninput = e => { const n = +e.target.value, k = n > 0 && fluteFromCount(n); if (k) flute(k); $('countMsg').textContent = n > 0 ? k ? t('countOk')(k) : t('countNo') : ''; };
 $('dims').checked = set.dims; $('dims').onchange = e => { set.dims = e.target.checked; save(); };
-$('dxf').onclick = () => guarded(() => download(`${fname()}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims }), 'application/dxf')); $('svg').onclick = () => guarded(() => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml'));
-document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${NAMES[set.id]}-${b.dataset.stl}.stl`, cardSTL(set.id, b.dataset.stl), 'model/stl'); }); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
-$('copy').onclick = async () => { const b = extent(outShapes()), e = errors(); try { await navigator.clipboard.writeText(t('summary')(set.name || t('defName'), len(b.w), len(b.h), set.units, len(e[0]), len(e[1]))); saved(t('copied')); } catch { /* clipboard refused */ } };
-$('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {} }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; save(); message(''); stage('start'); refresh(); scrollTo(0, 0); };
+$('dxf').onclick = () => guarded(() => download(`${fname()}${set.flute && '-' + set.flute}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims, note: set.flute && `${t('flute')} ${set.flute}` }), 'application/dxf')); $('svg').onclick = () => guarded(() => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml'));
+document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${b.dataset.stl}.stl`, cardSTL(b.dataset.stl), 'model/stl'); }); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
+$('copy').onclick = async () => { const b = extent(outShapes()), e = errors(); try { await navigator.clipboard.writeText(t('summary')(set.name || t('defName'), len(b.w), len(b.h), set.units, len(e[0]), len(e[1])) + (set.flute && `\n${t('flute')}: ${set.flute}`)); saved(t('copied')); } catch { /* clipboard refused */ } };
+$('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {} }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; flute(''); message(''); stage('start'); refresh(); scrollTo(0, 0); };
 document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { set.lang = b.dataset.lang; save(); language(); }; }); document.querySelectorAll('[data-th]').forEach(b => { b.onclick = () => { set.theme = b.dataset.th; save(); theme(); }; });
 function tip(b) { const p = $('pop'); p.hidden = !b; if (!b) return; p.textContent = t(b.dataset.tip); const r = b.getBoundingClientRect(), q = p.getBoundingClientRect(); p.style.left = Math.max(12, Math.min(innerWidth - q.width - 12, r.left - 20)) + 'px'; p.style.top = (r.top - q.height - 10 > 8 ? r.top - q.height - 10 : r.bottom + 10) + 'px'; }
 document.querySelectorAll('.tip').forEach(b => { b.onmouseenter = b.onfocus = () => tip(b); b.onmouseleave = b.onblur = () => tip(null); b.onclick = e => { e.preventDefault(); tip(b); }; }); addEventListener('scroll', () => tip(null), { passive: true });

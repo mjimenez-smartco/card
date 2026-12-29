@@ -40,7 +40,7 @@ def card(i, cx, cy, ang):
     def rect(x, y, w, hh, col): tx[round(y * Z):round((y + hh) * Z), round(x * Z):round((x + w) * Z)] = col
     g = PG; rect(m - g, m - g, CW - 2 * m + 2 * g, CH - 2 * m + 2 * g, (32, 30, 30)); rect(m + b + g, m + b + g, CW - 2 * (m + b + g), CH - 2 * (m + b + g), (232, 236, 236))
     gx = m + b + qz; cw, ch = (CW - 2 * gx) / 6, (CH - 2 * gx) / 3
-    for k, v in enumerate(codes[i]):
+    for k, v in enumerate(codes[0]):
         if v == '1': rect(gx + k % 6 * cw, gx + k // 6 * ch, cw, ch, (32, 30, 30))
     k = S / Z * PK * LIFT; cx, cy = [(v + o - h - q) * LIFT + h + q - o for v, o, h, q in ((cx, ox, TW / 2, C[0]), (cy, oy, TH / 2, C[1]))]; c, s = np.cos(ang) * k, np.sin(ang) * k; ex, ey = (cx + ox) * S, (cy + oy) * S; hx, hy = CW * Z / 2, CH * Z / 2
     # Pixel centres sit at +0.5 on both sides of the mapping.

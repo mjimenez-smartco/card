@@ -169,9 +169,9 @@ export function blurAt(G, H) {
 }
 
 export function detectCards(img, G) {
-  const found = new Map();
+  const found = [], mid = f => apply(f.H, CARD.w / 2, CARD.h / 2);
   for (const [size, div] of [[1800, 14], [1800, 40], [3200, 24]]) {
-    if (found.size && size > 1800) break;
+    if (found.length && size > 1800) break;
     const s = shrink(img, size), g = toGray(s), k = img.width / s.width, big = Math.max(s.width, s.height);
     for (const c of darkComponents(g, Math.round(big / div), 24)) {
       const A = Math.abs(area(c.hull)); if (A < 350 || A > 0.5 * s.width * s.height) continue;
@@ -179,10 +179,13 @@ export function detectCards(img, G) {
       if (area(q) < 0) q = q.reverse();
       const r = readCard(g, q); if (!r) continue;
       const H = r.H.map((v, i) => i < 6 ? v * k : v), f = refineCard(G, H);
-      if (f && f.err < 3 && (!found.has(r.id) || found.get(r.id).err > f.err)) found.set(r.id, { id: r.id, ...f });
+      if (!f || f.err >= 3) continue;
+      // Cards are identical, so a repeat is the same card only when it sits in the same place.
+      const p = mid(f), near = Math.hypot(f.img[1][0] - f.img[0][0], f.img[1][1] - f.img[0][1]) / 2, i = found.findIndex(o => { const q = mid(o); return Math.hypot(p[0] - q[0], p[1] - q[1]) < near; });
+      if (i < 0) found.push(f); else if (found[i].err > f.err) found[i] = f;
     }
   }
-  return [...found.values()].sort((a, b) => a.id - b.id);
+  return found.sort((a, b) => a.err - b.err);
 }
 
 /** Card from four hand-marked corners of the black frame (any order). */
@@ -190,7 +193,7 @@ export function cardFromCorners(G, pts) {
   let q = hull(pts.map(p => [...p])); if (q.length !== 4) return null; if (area(q) < 0) q.reverse();
   const r = readCard(G, q); let H = r?.H;
   if (!H) { const l = i => Math.hypot(q[(i + 1) % 4][0] - q[i][0], q[(i + 1) % 4][1] - q[i][1]); if (l(0) + l(2) < l(1) + l(3)) q = [...q.slice(1), q[0]]; H = homography(OUTER, q); }
-  const f = H && refineCard(G, H); return f && f.err < 6 ? { id: r ? r.id : -1, ...f } : null;
+  const f = H && refineCard(G, H); return f && f.err < 6 ? f : null;
 }
 
 function toLab(img) {

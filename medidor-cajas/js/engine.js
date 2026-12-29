@@ -5,7 +5,7 @@ import { toGray, cardFromCorners } from './vision.js';
 let img = null, manual = null;
 export function handle(msg, post) {
   if (msg.type === 'photo') { img = { data: new Uint8ClampedArray(msg.data), width: msg.width, height: msg.height }; manual = null; }
-  if (msg.corners) { const c = cardFromCorners(toGray(img), msg.corners); if (!c) return post({ type: 'error', code: 'badcorners' }); manual = [c.id < 0 ? { ...c, id: msg.opts.cardId } : c]; }
+  if (msg.corners) { const c = cardFromCorners(toGray(img), msg.corners); if (!c) return post({ type: 'error', code: 'badcorners' }); manual = [c]; }
   post({ type: 'progress', step: 'card' });
   const m = measure(img, { ...msg.opts, cards: manual }, step => post({ type: 'progress', step }));
   if (m.error) return post({ type: 'error', code: m.error });
@@ -19,6 +19,6 @@ export function handle(msg, post) {
   post({
     type: 'result', check: checkPhoto(img, m), height: m.solve.height, poly: m.poly, creases: m.poly ? autoCreases(m.poly) : [], unc: s && uncertainty(m, s.w, s.h), bounds: b,
     flat: { data: flat.data.buffer, width: flat.width, height: flat.height }, tolerance: m.seg?.tolerance || null, contrast: m.seg?.contrast || 0,
-    cards: m.cards.map(c => ({ id: c.id, px: Math.hypot(c.img[1][0] - c.img[0][0], c.img[1][1] - c.img[0][1]), outline: c.img.slice(0, 4).map(p => m.toMM(...p)) })),
+    cards: m.cards.map(c => ({ px: Math.hypot(c.img[1][0] - c.img[0][0], c.img[1][1] - c.img[0][1]), outline: c.img.slice(0, 4).map(p => m.toMM(...p)) })),
   }, [flat.data.buffer]);
 }

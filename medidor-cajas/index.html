@@ -30,6 +30,8 @@
 <label class="f"><span data-t="name"></span><input id="name" type="text" maxlength="80" autocomplete="off"></label>
 <div class="row"><label class="f"><span data-t="units"></span><select id="units"><option value="mm">mm</option><option value="in">in</option></select></label>
 <label class="f"><span data-t="round"></span><select id="round"><option value="0" data-t="none"></option><option value="0.5">0.5 mm</option><option value="1">1 mm</option></select></label></div>
+<label class="f"><span class="lt"><span data-t="flute"></span><button type="button" class="tip" data-tip="fluteTip" aria-label="Info">i</button></span><select id="flute"><option value="" data-t="fluteNone"></option><option value="B">B</option><option value="C">C</option><option value="E">E</option><option value="BC" data-t="fluteBC"></option><option value="EB" data-t="fluteEB"></option></select></label>
+<details class="how"><summary data-t="fluteHow"></summary><ol id="fluteSteps"></ol><label class="f"><span data-t="count"></span><input id="count" type="number" inputmode="numeric" min="1" step="1"></label><p class="note" id="countMsg" role="status"></p></details>
 <label class="chk"><input type="checkbox" id="dims"><span data-t="dims"></span></label>
 <div class="acts"><button class="b p" id="dxf" data-t="dxf"></button><button class="b" id="svg" data-t="svg"></button><button class="b" id="copy" data-t="copy"></button><button class="b" id="clear" data-t="clear"></button></div>
 <p class="note" id="saved" role="status"></p></section>
@@ -41,7 +43,6 @@
 <div class="f"><span class="lt"><label for="tol" data-t="tol"></label><button type="button" class="tip" data-tip="tolTip" aria-label="Info">i</button><output id="tolV"></output></span><input type="range" id="tol" min="4" max="60" step="1"></div>
 <div class="acts"><button class="b" id="redo" data-t="redo"></button></div><p class="note" data-t="redoNote"></p></details>
 <section class="card"><h2 data-t="cardH"></h2><div class="cprev" id="cprev"></div><p class="k" data-t="cardP"></p>
-<div class="pill wide" role="group" id="ids"></div>
 <div class="acts"><button class="b" data-stl="full" data-t="stlFull"></button><button class="b" data-stl="base" data-t="stlBase"></button><button class="b" data-stl="ink" data-t="stlInk"></button><button class="b" id="pdf" data-t="pdf"></button></div>
 <label class="f"><span data-t="kind"></span><select id="thick"><option value="1" data-t="kind3d"></option><option value="0" data-t="kindPaper"></option></select></label>
 <p class="k fr" id="frameP"></p>

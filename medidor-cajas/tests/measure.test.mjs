@@ -14,7 +14,7 @@ if (!only) { // run every case in its own process, at the same time
 for (const [seed, n, tilt, scale = 1, floor = '', print = [1, 0, 1], blur = 0] of [CASES[only]]) {
   const f = join(dir, `${seed}.jpg`), truth = JSON.parse(execFileSync('python3', [join(here, 'render.py'), f, seed, n, tilt, floor, print.join()]));
   const [w, h] = execFileSync('python3', ['-c', 'import cv2,sys;i=cv2.cvtColor(cv2.resize(cv2.imread(sys.argv[1]),None,fx=float(sys.argv[3]),fy=float(sys.argv[3]),interpolation=cv2.INTER_AREA) if not float(sys.argv[4]) else cv2.GaussianBlur(cv2.imread(sys.argv[1]),(0,0),float(sys.argv[4])),cv2.COLOR_BGR2RGBA);i.tofile(sys.argv[2]);print(i.shape[1],i.shape[0])', f, f + '.raw', scale, blur]).toString().split(' ').map(Number);
-  const t0 = Date.now(), im = { data: new Uint8ClampedArray(readFileSync(f + '.raw')), width: w, height: h }, m = measure(im, { frames: Object.fromEntries([0, 1, 2, 3].map(i => [i, [(80 + 2 * print[1]) * print[0], (50 + 2 * print[1]) * print[0]]])), thickness: print[2] });
+  const t0 = Date.now(), im = { data: new Uint8ClampedArray(readFileSync(f + '.raw')), width: w, height: h }, m = measure(im, { frame: [(80 + 2 * print[1]) * print[0], (50 + 2 * print[1]) * print[0]], thickness: print[2] });
   if (!m.poly) { console.log('FAIL', seed, m.error, m.seg?.tolerance); bad++; continue; }
   const s = size(m.poly), u = uncertainty(m, s.w, s.h), P = m.poly;
   const worst = Math.max(...truth.poly.map(p => Math.min(...P.map(q => Math.hypot(p[0] - q[0], p[1] - q[1])))));

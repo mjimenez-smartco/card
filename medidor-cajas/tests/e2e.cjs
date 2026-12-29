@@ -29,12 +29,13 @@ const size = async p => (await p.textContent('#big')).replace(/,/g, '').match(/[
   await p.waitForTimeout(300); await p.click('[data-tool=fit]');
   const drag = async (a, z) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2); await p.mouse.move(...z); await p.mouse.up(); };
   await p.click('[data-tool=hole]'); await drag(at(900, 180), at(920, 180)); await p.click('[data-tool=crease]'); await drag(at(600, 120), at(600, 260));
-  const d2 = await grab('#dxf'); assert(/AcDbCircle/.test(d2) && (d2.match(/^AcDbLine$/gm) || []).length === 13); await p.click('[data-tool=move]'); await drag(at(1032, 384), at(1050, 384)); assert((await size(p))[0] > before[0] + 10); await shot(p, 'desktop-edit'); for (let i = 0; i < 3; i++) await p.click('[data-tool=undo]'); assert.deepEqual(await size(p), before);
+  const d2 = await grab('#dxf'); assert(/AcDbCircle/.test(d2) && (d2.match(/^AcDbLine$/gm) || []).length === 13); await p.evaluate(() => scrollTo(0, 0)); await p.click('[data-tool=move]'); await drag(at(1032, 384), at(1050, 384)); assert((await size(p))[0] > before[0] + 10); await shot(p, 'desktop-edit'); for (let i = 0; i < 3; i++) await p.click('[data-tool=undo]'); assert.deepEqual(await size(p), before);
   // Measured frame and card type rescale the drawing; the tape check in the dialog corrects and downloads.
   await p.fill('#fw', '84'); await p.press('#fw', 'Tab'); assert(/80 × 50/.test(await p.textContent('#frameP')), 'whole-card size must be refused');
   await p.fill('#fw', '79.6'); await p.fill('#fh', '49.75'); await p.press('#fh', 'Tab'); await p.waitForFunction(() => document.getElementById('busy').hidden); await p.waitForTimeout(300); const small = await size(p); assert(small[0] < before[0] - 1.5, String(small));
   await p.selectOption('#thick', '0'); await p.waitForTimeout(200); await p.waitForFunction(() => document.getElementById('busy').hidden); await p.waitForTimeout(200); assert((await size(p))[0] < small[0] - 0.4);
   await p.click('#dxf'); await p.fill('#real2', '1032'); await grab('#askOk'); assert.equal((await size(p))[0], 1032); assert(/±1\.2/.test(await p.textContent('#est')), await p.textContent('#est'));
+  await p.click('.how:has(#count) summary'); await p.fill('#count', '10'); assert.equal(await p.inputValue('#flute'), 'C'); assert(/Flauta C/.test(await (await p.check('#dims'), grab('#dxf')))); await shot(p, 'desktop-flute');
   // No card: the four-corner fallback appears.
   const blank = await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#b98'; g.fillRect(0, 0, 800, 600); return c.toDataURL('image/png').split(',')[1]; });
   await p.setInputFiles('#file2', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from(blank, 'base64') }); await p.waitForSelector('[data-stage=corners]'); await shot(p, 'desktop-nocard');
