@@ -7,7 +7,7 @@ const size = async p => (await p.textContent('#big')).replace(/,/g, '').match(/[
 (async () => {
   await new Promise(r => srv.listen(0, r)); const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch();
   const run = async (name, ctxOpts, scheme) => {
-    const c = await b.newContext({ ...ctxOpts, colorScheme: scheme, acceptDownloads: true }), p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => m.type() === 'error' && !/fonts\.g|ERR_/.test(m.text() + m.location().url) && errs.push(m.text()));
+    const c = await b.newContext({ ...ctxOpts, colorScheme: scheme, acceptDownloads: true }), p = await c.newPage(), errs = []; p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(String(e))); p.on('console', m => m.type() === 'error' && !/fonts\.g|ERR_/.test(m.text() + m.location().url) && errs.push(m.text()));
     await p.goto(url); await shot(p, name + '-1'); await p.click('#demo'); await p.waitForSelector('[data-stage=done]', { timeout: 25000 }); await p.waitForTimeout(400); await shot(p, name + '-2');
     const [w, h] = await size(p); console.log(name, w, h, await p.textContent('#est')); assert(Math.abs(w - 1032) < 2.5 && Math.abs(h - 384) < 2.5);
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'sideways scroll');
@@ -18,7 +18,9 @@ const size = async p => (await p.textContent('#big')).replace(/,/g, '').match(/[
   const { p, errs } = A, grab = async (sel) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click(sel)]); return fs.readFileSync(await d.path(), 'latin1'); };
   await p.click('#dxf'); await p.waitForSelector('#ask[open]'); assert.equal(await p.inputValue('#what2'), 'w'); await shot(p, 'desktop-ask');
   await p.click('#askOk'); assert(await p.textContent('#askMsg')); await p.fill('#real2', '103.2'); await p.click('#askOk'); assert(/10/.test(await p.textContent('#askMsg')), 'cm typed as mm must be refused');
-  const dxf = await grab('#askSkip'); await grab('#dxf'); assert(/LWPOLYLINE/.test(dxf) && (dxf.match(/^AcDbLine$/gm) || []).length === 12, 'creases ' + (dxf.match(/^AcDbLine$/gm) || []).length); if (out) fs.writeFileSync(path.join(out, 'demo.dxf'), dxf, 'latin1');
+  const plain = await grab('#askSkip'); assert(/LWPOLYLINE/.test(plain) && !/^AcDbLine$/m.test(plain), 'outline only is the default');
+  assert(await p.isDisabled('[data-tool=crease]')); await p.click('[data-trace=both]'); await shot(p, 'desktop-both'); const dxf = await grab('#dxf');
+  await p.click('[data-tool=undo]'); assert(!/^AcDbLine$/m.test(await grab('#dxf'))); await p.click('[data-trace=both]'); assert(/LWPOLYLINE/.test(dxf) && (dxf.match(/^AcDbLine$/gm) || []).length === 12, 'creases ' + (dxf.match(/^AcDbLine$/gm) || []).length); if (out) fs.writeFileSync(path.join(out, 'demo.dxf'), dxf, 'latin1');
   assert((await grab('[data-stl=full]')).length > 5000); assert(/%PDF/.test(await grab('#pdf')));
   // Tap the left panel edge, correct the scale with a tape reading, undo.
   await p.evaluate(() => scrollTo(0, 0)); const box = await p.locator('#cv').boundingBox(), before = await size(p);
@@ -34,6 +36,7 @@ const size = async p => (await p.textContent('#big')).replace(/,/g, '').match(/[
   await p.fill('#fw', '84'); await p.press('#fw', 'Tab'); assert(/80 × 50/.test(await p.textContent('#frameP')), 'whole-card size must be refused');
   await p.fill('#fw', '79.6'); await p.fill('#fh', '49.75'); await p.press('#fh', 'Tab'); await p.waitForFunction(() => document.getElementById('busy').hidden); await p.waitForTimeout(300); const small = await size(p); assert(small[0] < before[0] - 1.5, String(small));
   await p.selectOption('#thick', '0'); await p.waitForTimeout(200); await p.waitForFunction(() => document.getElementById('busy').hidden); await p.waitForTimeout(200); assert((await size(p))[0] < small[0] - 0.4);
+  await p.evaluate(() => document.getElementById('redo').click()); await p.waitForFunction(() => document.getElementById('busy').hidden && document.querySelector('[data-tool=undo]').disabled);
   await p.click('#dxf'); await p.fill('#real2', '1032'); await grab('#askOk'); assert.equal((await size(p))[0], 1032); assert(/±1\.2/.test(await p.textContent('#est')), await p.textContent('#est'));
   await p.click('.how:has(#count) summary'); await p.fill('#count', '10'); assert.equal(await p.inputValue('#flute'), 'C'); assert(/Flauta C/.test(await (await p.check('#dims'), grab('#dxf')))); await shot(p, 'desktop-flute');
   // No card: the four-corner fallback appears.
