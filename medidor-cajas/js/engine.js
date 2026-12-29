@@ -1,5 +1,5 @@
 // Runs the measurement off the main thread. Talks in plain, cloneable data.
-import { measure, rectify, uncertainty, autoCreases, size } from './pipeline.js';
+import { measure, checkPhoto, rectify, uncertainty, autoCreases, size } from './pipeline.js';
 import { toGray, cardFromCorners } from './vision.js';
 
 let img = null, manual = null;
@@ -17,8 +17,8 @@ export function handle(msg, post) {
   }
   const res = Math.min(1.2 / m.solve.cam.mmPerPx(...m.cards[0].img[0]), 3000 / Math.max(b[2] - b[0], b[3] - b[1])), flat = rectify(img, m, b, res), s = m.poly && size(m.poly);
   post({
-    type: 'result', height: m.solve.height, poly: m.poly, creases: m.poly ? autoCreases(m.poly) : [], unc: s && uncertainty(m, s.w, s.h), bounds: b,
-    flat: { data: flat.data.buffer, width: flat.width, height: flat.height }, tolerance: m.seg?.tolerance || null, touchesBorder: !!m.seg?.touchesBorder, contrast: m.seg?.contrast || 0,
+    type: 'result', check: checkPhoto(img, m), height: m.solve.height, poly: m.poly, creases: m.poly ? autoCreases(m.poly) : [], unc: s && uncertainty(m, s.w, s.h), bounds: b,
+    flat: { data: flat.data.buffer, width: flat.width, height: flat.height }, tolerance: m.seg?.tolerance || null, contrast: m.seg?.contrast || 0,
     cards: m.cards.map(c => ({ id: c.id, px: Math.hypot(c.img[1][0] - c.img[0][0], c.img[1][1] - c.img[0][1]), outline: c.img.slice(0, 4).map(p => m.toMM(...p)) })),
   }, [flat.data.buffer]);
 }

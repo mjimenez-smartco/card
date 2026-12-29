@@ -30,7 +30,7 @@ cv2.putText(kraft, 'FRAGIL', tuple(map(int, (q([(xs[0] + 60, Y0 + 140)])[0] / 16
 a = mask[..., None] / 255; im = im * (1 - a) + kraft * a
 im = np.clip(im, 0, 255).astype(np.uint8)
 src = (pathlib.Path(__file__).parent.parent / 'js/card.js').read_text(); codes = re.findall(r"'([01]{18})'", src)
-CW, CH, m, b, qz = 85.6, 53.98, 4, 6, 4
+CW, CH, m, b, qz = 84, 54, 2, 5, 5
 w, hh = 4032, 3024; f = 26 / 43.27 * np.hypot(w, hh); t = np.radians(tilt); ry = np.radians(tilt * 0.6); rz = np.radians(3)
 Rx = np.array([[1, 0, 0], [0, np.cos(t), -np.sin(t)], [0, np.sin(t), np.cos(t)]]); Ry = np.array([[np.cos(ry), 0, np.sin(ry)], [0, 1, 0], [-np.sin(ry), 0, np.cos(ry)]]); Rz = np.array([[np.cos(rz), -np.sin(rz), 0], [np.sin(rz), np.cos(rz), 0], [0, 0, 1]])
 R = Rx @ Ry @ Rz; T = np.array([0, 0, 1050.0]); C = -R.T @ T; LIFT = abs(C[2]) / (abs(C[2]) - PT)  # a raised card covers the area it projects to on the floor
@@ -58,4 +58,4 @@ X = np.stack([du * k * r + w / 2, dv * k * r + hh / 2, np.ones_like(u)], -1) @ H
 ph = cv2.remap(im.astype(np.float32), (X[..., 0] / X[..., 2] - .5).astype(np.float32), (X[..., 1] / X[..., 2] - .5).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 ph = cv2.GaussianBlur(ph, (0, 0), 0.9); ph *= (1 - 0.25 * (du**2 + dv**2))[..., None] * (1 + 0.12 * du)[..., None]; ph += rng.normal(0, 3, ph.shape)
 cv2.imwrite(out, np.clip(ph, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 88])
-print(json.dumps(dict(w=xs[4], h=Ht, poly=[[float(x), float(y)] for x, y in P])))
+print(json.dumps(dict(tilt=float(np.degrees(np.arccos(R[2, 2]))), w=xs[4], h=Ht, poly=[[float(x), float(y)] for x, y in P])))

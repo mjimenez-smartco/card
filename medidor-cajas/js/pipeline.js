@@ -1,7 +1,7 @@
 // Photo -> outline in millimetres.
 import { CARD, FRAME } from './card.js';
-import { solveCamera, lowerPlane } from './solve.js';
-import { toGray, detectCards, segment, edgeAt, fitLine, meet } from './vision.js';
+import { solveCamera, lowerPlane, cameraTilt } from './solve.js';
+import { toGray, detectCards, segment, blurAt, edgeAt, fitLine, meet } from './vision.js';
 
 export function simplify(P, eps) {
   if (P.length < 4) return P.map((_, i) => i);
@@ -30,7 +30,7 @@ function sampleEdge(img, cam, a, b) {
     const u = x | 0, v = y | 0, s = x - u, t = y - v, i = (v * w + u) * 4, j = i + w * 4;
     return [0, 1, 2].map(c => (D[i + c] * (1 - s) + D[i + 4 + c] * s) * (1 - t) + (D[j + c] * (1 - s) + D[j + 4 + c] * s) * t);
   };
-  const at = (t, o) => cam.toPx(a[0] + d[0] * t + n[0] * o, a[1] + d[1] * t + n[1] * o), reach = Math.max(2.5, 4 * px);
+  const at = (t, o) => cam.toPx(a[0] + d[0] * t + n[0] * o, a[1] + d[1] * t + n[1] * o), soft = img.blur || 1, reach = Math.max(2.5, 4 * px, Math.min(3.5, 2.5 * soft * px));
   const T = Array.from({ length: count }, (_, i) => trim + (L - 2 * trim) * i / (count - 1));
   const med = o => { const S = T.map(t => rgb(...at(t, o))); return [0, 1, 2].map(c => S.map(s => s[c]).sort((p, q) => p - q)[S.length >> 1]); };
   const I = med(-reach), O = med(reach), v = O.map((c, i) => c - I[i]), m = Math.hypot(...v);
@@ -38,7 +38,7 @@ function sampleEdge(img, cam, a, b) {
   const val = (x, y) => { const c = rgb(x, y); return (c[0] * v[0] + c[1] * v[1] + c[2] * v[2]) / m; }, out = [];
   for (const t of T) {
     const p = at(t, 0), q = at(t, 1), s = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / s, (q[1] - p[1]) / s];
-    const o = edgeAt(val, p[0], p[1], u[0], u[1], reach * s, m * 0.35, 1);
+    const o = edgeAt(val, p[0], p[1], u[0], u[1], reach * s, m * Math.min(0.35, 0.4 / soft), 1);
     if (o !== null) out.push([p[0] + u[0] * o, p[1] + u[1] * o]);
   }
   return out.length >= count * 0.5 ? out : [];
@@ -60,6 +60,7 @@ const mainAngle = E => { let s = 0, c = 0; for (const e of E) { s += e.L * Math.
 export function measure(img, opts = {}, progress = () => {}) {
   const G = toGray(img), found = opts.cards || detectCards(img, G);
   if (!found.length) return { error: 'nocard' };
+  img.blur = Math.max(...found.map(c => blurAt(G, c.H))); // soft edges need a gentler threshold
   const cards = found.map(c => {
     const size = opts.frames?.[c.id]; if (!size) return { img: c.img, ref: c.ref };
     const x = CARD.w / 2, y = CARD.h / 2, [w, h] = size;
@@ -69,20 +70,20 @@ export function measure(img, opts = {}, progress = () => {}) {
   progress('outline');
   const seg = segment(img, found, opts.tolerance || null);
   const flat = s => { const l = lowerPlane(s.cam, opts.thickness ?? 0, opts.f35 || 26); return { ...s, cam: l.cam, height: l.Z }; };
-  const out = { cards: found, seg, solve: sol, opts };
+  const out = { cards: found, blur: img.blur, seg, solve: sol, opts };
   if (!seg || seg.contour.length < 40) { sol = flat(sol); return { ...out, solve: sol, ...frame(img, sol, sol.theta, null), poly: null }; }
-  let E = null;
+  let E = null, squared = false;
   for (const gate of opts.square === false ? [0] : [10, 4, 2, 1.2]) {
     E = outline(img, sol.cam, seg.contour); E.forEach(e => { e.pts = sampleEdge(img, sol.cam, e.a, e.b); });
     if (!gate) break;
     const th = mainAngle(E), use = E.filter(e => e.pts.length > 7 && e.L > 25 && Math.abs(wrap90(e.ang - th)) < gate * deg);
     const run = use.filter(e => e.L > 0.12 * Math.max(...use.map(u => u.L)));
-    if (run.length > 3) sol = solveCamera(img.width, img.height, cards, run.map(e => ({ pts: e.pts, axis: Math.abs(Math.cos(e.ang - th)) > 0.7 ? 0 : 1 })), sol.cam, th);
+    if (run.length > 3) squared = true, sol = solveCamera(img.width, img.height, cards, run.map(e => ({ pts: e.pts, axis: Math.abs(Math.cos(e.ang - th)) > 0.7 ? 0 : 1 })), sol.cam, th);
     progress('refine');
   }
   sol = flat(sol);
   E = outline(img, sol.cam, seg.contour); E.forEach(e => { e.pts = sampleEdge(img, sol.cam, e.a, e.b); });
-  const th = opts.square === false ? mainAngle(E) : sol.theta, f = frame(img, sol, th, E);
+  const th = squared ? sol.theta : mainAngle(E), f = frame(img, sol, th, E);
   return { ...out, solve: sol, ...f, scale: sol.cam.mmPerPx(img.width / 2, img.height / 2) };
 }
 
@@ -183,8 +184,26 @@ export function size(pts) { const x = pts.map(p => p[0]), y = pts.map(p => p[1])
 /** Expected error (about 95 %) of the overall width and height, mm. */
 export function uncertainty(m, W, H) {
   const tol = Math.hypot(...m.cards.map(c => m.opts.frames?.[c.id] ? 0.1 : 0.25)) / m.cards.length;
-  const one = (a, b, L, ang) => 2 * Math.hypot(m.solve.sigma(m.toPx(...a), m.toPx(...b)), 0.3, tol / 1.5 * L * Math.hypot(Math.cos(ang) / FRAME.w, Math.sin(ang) / FRAME.h));
+  // Blur shifts every edge, the card's included; the factor comes from blurred test photos.
+  const soft = Math.max(0, m.blur - 1.5) * m.scale * 4;
+  const one = (a, b, L, ang) => 2 * Math.hypot(soft, m.solve.sigma(m.toPx(...a), m.toPx(...b)), 0.3, tol / 1.5 * L * Math.hypot(Math.cos(ang) / FRAME.w, Math.sin(ang) / FRAME.h));
   return [one([0, H / 2], [W, H / 2], W, m.angle), one([W / 2, 0], [W / 2, H], H, m.angle + Math.PI / 2)];
+}
+
+/** Photo quality: [{ id, level: 0 good | 1 fair | 2 poor, value, dir }]. It never blocks; it tells the user whether to retake. */
+export function checkPhoto(img, m) {
+  const out = [], W = img.width, H = img.height, tilt = cameraTilt(m.solve.cam, m.opts.f35 || 26), [x, y] = tilt.move, c = m.seg?.contour, one = m.cards.length === 1;
+  out.push({ id: 'tilt', level: tilt.deg > 20 ? 2 : tilt.deg > 12 ? 1 : 0, value: tilt.deg, dir: Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up') });
+  if (m.poly && c) {
+    let x0 = W, y0 = H, x1 = 0, y1 = 0; for (const [u, v] of c) { x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+    const fill = Math.max((x1 - x0) / W, (y1 - y0) / H), gap = Math.min(x0 / W, y0 / H, 1 - x1 / W, 1 - y1 / H), cut = m.seg.touchesBorder;
+    out.push({ id: cut ? 'cut' : gap < 0.015 ? 'edge' : fill < 0.55 ? 'far' : 'frame', level: cut ? 2 : gap < 0.015 || fill < 0.55 ? 1 : 0, value: fill * 100 });
+  }
+  const px = Math.max(...m.cards.map(k => Math.hypot(k.img[1][0] - k.img[0][0], k.img[1][1] - k.img[0][1]))); let off = 0;
+  if (one && m.poly) { const s = size(m.poly), q = m.cards[0].img.slice(0, 4).map(p => m.toMM(...p)), a = q.reduce((t, p) => [t[0] + p[0] / 4, t[1] + p[1] / 4], [0, 0]); off = Math.hypot(a[0] - s.w / 2, a[1] - s.h / 2) / Math.hypot(s.w, s.h) * 2; }
+  out.push(px < 130 ? { id: 'small', level: px < 80 ? 2 : 1, value: px } : off > 0.6 ? { id: 'corner', level: 1, value: off } : { id: 'card', level: 0, value: px });
+  const blur = img.blur; out.push({ id: 'sharp', level: blur > 3 ? 2 : blur > 2.2 ? 1 : 0, value: blur });
+  return out;
 }
 
 /** Score lines implied by the outline: they run between slots, notches and the glue tab. */

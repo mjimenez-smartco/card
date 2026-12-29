@@ -152,6 +152,22 @@ export function refineCard(G, H0) {
   return { H, img, ref, err };
 }
 
+/** Blur of the photo at the card, as the sigma in px of its frame's inner edges; the worse of both directions, so motion blur shows. */
+export function blurAt(G, H) {
+  const med = a => a.sort((p, q) => p - q)[a.length >> 1];
+  return Math.max(...[0, 1].map(k => med([0, 2].flatMap(o => {
+    const a = INNER[k + o], b = INNER[(k + o + 1) % 4], n = [b[1] - a[1], a[0] - b[0]], L = Math.hypot(...n), out = [];
+    for (let t = 0.08; t < 0.93; t += 0.03) {
+      const X = a[0] + (b[0] - a[0]) * t, Y = a[1] + (b[1] - a[1]) * t, v = [];
+      const p = apply(H, X - n[0] / L * 3.5, Y - n[1] / L * 3.5), q = apply(H, X + n[0] / L * 3.5, Y + n[1] / L * 3.5), D = Math.hypot(q[0] - p[0], q[1] - p[1]), N = Math.ceil(D * 2);
+      for (let i = 0; i <= N; i++) v.push(bilinear(G, p[0] + (q[0] - p[0]) * i / N, p[1] + (q[1] - p[1]) * i / N));
+      let g = 0; for (let i = 1; i < N; i++) g = Math.max(g, Math.abs(v[i + 1] - v[i - 1]) / (2 * D / N));
+      if (g) out.push(Math.abs(v[N] - v[0]) / g / Math.sqrt(2 * Math.PI));
+    }
+    return out;
+  }))));
+}
+
 export function detectCards(img, G) {
   const found = new Map();
   for (const [size, div] of [[1800, 14], [1800, 40], [3200, 24]]) {

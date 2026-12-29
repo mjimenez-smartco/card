@@ -1,7 +1,9 @@
 // Reference card: geometry shared by the detector, the STL and the printable PDF.
-// Units: mm. Origin at the top-left corner of the card, x right, y down.
-export const CARD = { w: 85.6, h: 53.98, r: 3.18, margin: 4, band: 6, quiet: 4, cols: 6, rows: 3, base: 0.6, ink: 0.4 };
-export const CODES = ['000100101100100110', '001111000110100011', '000111110100010000', '111000110001010001'];
+// Units: mm, whole numbers only so a printed card is easy to check: black frame 80 x 50, 5 wide; squares 10 x 10.
+// Origin at the top-left corner of the card, x right, y down.
+export const CARD = { w: 84, h: 54, r: 3, margin: 2, band: 5, quiet: 5, cols: 6, rows: 3, base: 0.6, ink: 0.4 };
+// The 2026-12 redesign (84 x 54 card, 80 x 50 frame) uses new codes so that older 85.6 mm prints are not read at the wrong scale.
+export const CODES = ['011101111001000011', '000110000000101111', '110111011101001101', '000001010011111010'];
 export const NAMES = ['A', 'B', 'C', 'D'];
 
 /** Nominal outer size of the black frame: the part that sets the scale, and what the user measures. */
@@ -87,7 +89,7 @@ export function cardPDF() {
   const y = H - 170;
   out.push('0 G 0.5 w', `${f(18)} ${f(y)} m ${f(118)} ${f(y)} l S`, `${f(18)} ${f(y - 3)} m ${f(18)} ${f(y + 3)} l S`, `${f(118)} ${f(y - 3)} m ${f(118)} ${f(y + 3)} l S`,
     `BT /F 10 Tf ${f(18)} ${f(y - 9)} Td (100 mm - print at 100% / imprimir al 100%) Tj ET`,
-    `BT /F 10 Tf ${f(18)} ${f(y - 15)} Td (Black frame / marco negro: ${FRAME.w.toFixed(2)} x ${FRAME.h.toFixed(2)} mm) Tj ET`);
+    `BT /F 10 Tf ${f(18)} ${f(y - 15)} Td (Black frame / marco negro: ${FRAME.w} x ${FRAME.h} mm) Tj ET`);
   const s = out.join('\n');
   const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
     '<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>/ViewerPreferences<</PrintScaling/None>>>>',

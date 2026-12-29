@@ -4,7 +4,7 @@ import { toDXF, toSVG, extent } from './dxf.js';
 import { focal35 } from './exif.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
-const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', frames: {}, thickness: 1, units: 'mm', round: '0.5', dims: false, square: true, name: '', id: 0 };
+const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', sizes: {}, thickness: 1, units: 'mm', round: '0.5', dims: false, square: true, name: '', id: 0 };
 let set = { ...DEF }; try { set = { ...DEF, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* storage unavailable */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch { /* storage unavailable */ } };
 const t = k => T[set.lang][k] ?? k;
@@ -20,7 +20,7 @@ async function send(msg, transfer = []) {
   if (worker) worker.postMessage(msg, transfer);
   else setTimeout(() => { try { local(msg, onMsg); } catch (x) { failed({ code: 'crash', detail: String(x) }); } }, 30);
 }
-const opts = () => ({ frames: set.frames, thickness: set.thickness, f35, cardId: set.id, square: set.square, tolerance: tolerance });
+const opts = () => ({ frames: set.sizes, thickness: set.thickness, f35, cardId: set.id, square: set.square, tolerance: tolerance });
 
 /* ---------- State ---------- */
 let f35 = null, checked = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
@@ -46,7 +46,7 @@ function failed(m) {
   if (m.code === 'nocard' || m.code === 'badcorners') { corners = []; stage('corners'); setTool('corners'); resize(); fit(); } else if (!res) { photo = null; stage('start'); }
 }
 function show(m) {
-  $('busy').hidden = true; message(''); res = m; checked = false; $('tapeMsg').textContent = ''; bounds = m.bounds; corners = [];
+  $('busy').hidden = true; message(''); res = m; checked = false; $('check').open = m.check.some(c => c.level); $('tapeMsg').textContent = ''; bounds = m.bounds; corners = [];
   bg = document.createElement('canvas'); bg.width = m.flat.width; bg.height = m.flat.height; bg.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.flat.data), m.flat.width, m.flat.height), 0, 0); m.flat = null;
   D = { shapes: [...(m.poly ? [{ type: 'poly', layer: 'CUT', pts: m.poly }] : []), ...m.creases.map(pts => ({ type: 'line', layer: 'CREASE', pts }))], sx: 1, sy: 1, cal: {} }; hist = []; sel = null;
   $('tol').value = m.tolerance || 20; stage('done'); setTool(m.poly ? 'move' : 'outline'); resize(); fit(); refresh();
@@ -181,7 +181,11 @@ function refresh() {
   $('big').textContent = '—'; $('est').textContent = ''; if (has) { const b = extent(outShapes()), e = errors(); $('big').textContent = `${len(b.w)} × ${len(b.h)} ${set.units}`; $('est').textContent = `${t('est')(len(e[0]), len(e[1]), set.units)}. ${t('cards')(res.cards.length)}.${D.cal.x || D.cal.y ? ' ' + t('ctrue') + '.' : ''}`; }
   options($('what')); $('real').disabled = $('apply').disabled = !has;
   $('tolV').textContent = tolerance ? tolerance : `${t('auto')} (${res?.tolerance || '–'})`;
-  const w = []; if (res && done) { if (!D.shapes.some(o => o.type === 'poly')) w.push(['w.nopoly', 1]); else { if (res.touchesBorder) w.push(['w.border', 1]); if (res.poly && res.contrast < 9) w.push(['w.contrast', 1]); } if (Math.max(...res.cards.map(c => c.px)) < 130) w.push(['w.small', 1]); if (D.shapes.some(o => o.layer === 'CREASE')) w.push(['w.creases', 0]); }
+  const C = done && res?.check || []; $('check').hidden = !C.length; if (C.length) {
+    const worst = Math.max(...C.map(c => c.level)); $('check').dataset.level = worst; $('checkH').textContent = t('q.sum')[worst];
+    $('checks').replaceChildren(...C.map(c => { const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('i'); li.dataset.level = c.level; i.setAttribute('aria-hidden', 'true'); i.textContent = c.level ? '!' : '✓'; b.textContent = t('q.name')[c.id]; li.append(i, b, document.createElement('span')); li.lastChild.textContent = t('q.' + c.id)(Math.round(c.value), c.level, t('q.dir')[c.dir]); return li; }));
+  }
+  const w = []; if (res && done) { if (!D.shapes.some(o => o.type === 'poly')) w.push(['w.nopoly', 1]); else { if (res.poly && res.contrast < 9) w.push(['w.contrast', 1]); } if (D.shapes.some(o => o.layer === 'CREASE')) w.push(['w.creases', 0]); }
   $('warn').replaceChildren(...w.map(([k, bad]) => { const li = document.createElement('li'); li.textContent = t(k); if (bad) li.className = 'bad'; return li; })); draw();
 }
 const list = (id, a) => $(id).replaceChildren(...a.map(s => { const li = document.createElement('li'); li.textContent = s; return li; }));
@@ -217,12 +221,12 @@ function scaleBy(fx, fy) { push(); D.sx *= fx; D.sy *= fy; for (const o of D.sha
 const again = () => { if (res) { busy('p.card'); send({ type: 'measure', opts: opts() }); } };
 $('redo').onclick = again; $('tol').oninput = e => { tolerance = +e.target.value; $('tolV').textContent = tolerance; };
 $('square').checked = set.square; $('square').onchange = e => { set.square = e.target.checked; save(); };
-function frameView() { const f = set.frames[set.id]; $('fw').value = f ? f[0].toFixed(2) : ''; $('fh').value = f ? f[1].toFixed(2) : ''; $('fw').placeholder = FRAME.w.toFixed(2); $('fh').placeholder = FRAME.h.toFixed(2); $('frameP').className = 'k fr'; $('frameP').textContent = t('frameP')(NAMES[set.id], !!f); }
+function frameView() { const f = set.sizes[set.id]; $('fw').value = f ? f[0] : ''; $('fh').value = f ? f[1] : ''; $('fw').placeholder = FRAME.w; $('fh').placeholder = FRAME.h; $('frameP').className = 'k fr'; $('frameP').textContent = t('frameP')(NAMES[set.id], !!f); }
 $('fw').onchange = $('fh').onchange = () => {
-  const old = set.frames[set.id], val = i => $(i).value === '' ? null : +$(i).value, w = val('fw'), h = val('fh');
+  const old = set.sizes[set.id], val = i => $(i).value === '' ? null : +$(i).value, w = val('fw'), h = val('fh');
   if ((w !== null && Math.abs(w - FRAME.w) > 3) || (h !== null && Math.abs(h - FRAME.h) > 3)) { $('frameP').className = 'note bad fr'; $('frameP').textContent = t('frameBad'); return; } // most likely the whole card was measured
-  if (w !== null && h !== null) set.frames[set.id] = [w, h]; else if (w === null && h === null) delete set.frames[set.id]; else return;
-  save(); frameView(); const now = set.frames[set.id], r = f => f ? (f[0] / FRAME.w + f[1] / FRAME.h) / 2 : 1; if (res?.cards.some(c => c.id === set.id)) rescale(1 + (r(now) / r(old) - 1) / res.cards.length);
+  if (w !== null && h !== null) set.sizes[set.id] = [w, h]; else if (w === null && h === null) delete set.sizes[set.id]; else return;
+  save(); frameView(); const now = set.sizes[set.id], r = f => f ? (f[0] / FRAME.w + f[1] / FRAME.h) / 2 : 1; if (res?.cards.some(c => c.id === set.id)) rescale(1 + (r(now) / r(old) - 1) / res.cards.length);
 };
 $('thick').value = set.thickness; $('thick').onchange = e => { const d = +e.target.value - set.thickness; set.thickness = +e.target.value; save(); if (res) rescale(1 + d / res.height); };
 /** Things a tape can measure: the overall size, or the selected line. */

@@ -63,6 +63,12 @@ export function cameraHeight(cam, f35) {
   const f = f35 / 43.27 * 2, m = cam.inv, c = i => [m[i] / f, m[i + 3] / f, m[i + 6]], [a, b, t] = [c(0), c(1), c(2)], L = (Math.hypot(...a) + Math.hypot(...b)) / 2;
   return Math.abs((a[1] * b[2] - a[2] * b[1]) * t[0] + (a[2] * b[0] - a[0] * b[2]) * t[1] + (a[0] * b[1] - a[1] * b[0]) * t[2]) / L ** 3;
 }
+/** Camera tilt away from straight down, degrees, and where to move the phone: unit vector in the photo (x right, y down). */
+export function cameraTilt(cam, f35) {
+  const f = f35 / 43.27 * 2, m = cam.inv, a = [m[0] / f, m[3] / f, m[6]], b = [m[1] / f, m[4] / f, m[7]];
+  let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; const L = Math.hypot(...n) * Math.sign(n[2]); n = n.map(v => v / L);
+  const s = Math.hypot(n[0], n[1]) || 1; return { deg: Math.acos(Math.min(1, n[2])) * 180 / Math.PI, move: [-n[0] / s, -n[1] / s] };
+}
 /** The card's pattern sits `t` mm above the sheet; seen from height Z the sheet is (Z + t) / Z larger than it seems. */
 export function lowerPlane(cam, t, f35) {
   const Z = cameraHeight(cam, f35), s = 1 + t / Z;
