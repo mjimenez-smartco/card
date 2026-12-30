@@ -1,5 +1,5 @@
 import { T } from './i18n.js';
-import { CARD, FRAME, cardPath, gaugePath, fluteFromCount, cardSTL, cardPDF } from './card.js';
+import { CARD, FRAME, cardPath, gaugePath, fluteFromCount, cardSTL, card3MF, cardPDF } from './card.js';
 import { toDXF, toSVG, extent } from './dxf.js';
 import { focal35 } from './exif.js';
 
@@ -270,7 +270,7 @@ $('flute').value = set.flute; $('flute').onchange = e => { flute(e.target.value)
 $('count').oninput = e => { const n = +e.target.value, k = n > 0 && fluteFromCount(n); if (k) flute(k); $('countMsg').textContent = n > 0 ? k ? t('countOk')(k) : t('countNo') : ''; };
 $('dims').checked = set.dims; $('dims').onchange = e => { set.dims = e.target.checked; save(); };
 $('dxf').onclick = () => guarded(() => download(`${fname()}${set.flute && '-' + set.flute}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims, note: set.flute && `${t('flute')} ${set.flute}` }), 'application/dxf')); $('svg').onclick = () => guarded(() => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml'));
-document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${b.dataset.stl}.stl`, cardSTL(b.dataset.stl), 'model/stl'); }); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
+document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${b.dataset.stl}.stl`, cardSTL(b.dataset.stl), 'model/stl'); }); $('mf').onclick = () => download('tarjeta-smartco.3mf', card3MF(), 'model/3mf'); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
 $('copy').onclick = async () => { const b = extent(outShapes()), e = errors(); try { await navigator.clipboard.writeText(t('summary')(set.name || t('defName'), len(b.w), len(b.h), set.units, len(e[0]), len(e[1])) + (set.flute && `\n${t('flute')}: ${set.flute}`)); saved(t('copied')); } catch { /* clipboard refused */ } };
 $('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; flute(''); message(''); stage('start'); refresh(); scrollTo(0, 0); };
 document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { set.lang = b.dataset.lang; save(); language(); }; }); document.querySelectorAll('[data-th]').forEach(b => { b.onclick = () => { set.theme = b.dataset.th; save(); theme(); }; });

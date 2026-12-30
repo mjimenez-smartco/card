@@ -1,10 +1,11 @@
 // node tests/export.test.mjs  (needs python3 with ezdxf + trimesh)
 import { execFileSync } from 'node:child_process'; import { mkdtempSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { toDXF } from '../js/dxf.js'; import { cardSTL, cardPDF, fluteFromCount } from '../js/card.js';
+import { toDXF } from '../js/dxf.js'; import { cardSTL, card3MF, cardPDF, fluteFromCount } from '../js/card.js';
 for (const [n, k] of [[10, 'C'], [12, 'B'], [13, 'B'], [11, null], [23, 'E'], [24, 'E'], [16, null]]) if (fluteFromCount(n) !== k) throw new Error(`count ${n}: ${fluteFromCount(n)}`);
 const d = mkdtempSync(join(tmpdir(), 'exp-')), S = [{ type: 'poly', layer: 'CUT', pts: [[10, 5], [410, 5], [410, 205], [10, 205]] }, { type: 'line', layer: 'CREASE', pts: [[10, 55], [410, 55]] }, { type: 'circle', layer: 'CUT', c: [100, 100], r: 12.5 }];
 writeFileSync(join(d, 'mm.dxf'), toDXF(S, { dims: true, note: 'Flauta C' })); writeFileSync(join(d, 'in.dxf'), toDXF(S, { inches: true })); writeFileSync(join(d, 'c.pdf'), cardPDF());
 for (const p of ['full', 'base', 'ink']) writeFileSync(join(d, `${p}.stl`), Buffer.from(cardSTL(p)));
+writeFileSync(join(d, 'card.3mf'), Buffer.from(card3MF()));
 console.log(execFileSync('python3', ['-c', `
 import ezdxf, trimesh, glob, sys, os
 d = sys.argv[1]
@@ -16,4 +17,7 @@ for n, u, w in (('mm', 4, 400), ('in', 1, 400 / 25.4)):
 assert [e.dxf.text for e in ezdxf.readfile(f'{d}/mm.dxf').modelspace().query('TEXT')].count('Flauta C') == 1
 for f in sorted(glob.glob(d + '/*.stl')):
     t = trimesh.load(f); assert t.is_watertight and t.volume > 0, f; print(os.path.basename(f), t.extents.round(2), 'watertight')
+g = trimesh.load(d + '/card.3mf').geometry; assert set(g) == {'Blanco', 'Negro'} and all(t.is_watertight for t in g.values()), g
+a = trimesh.load(d + '/base.stl'), trimesh.load(d + '/ink.stl'); assert abs(g['Blanco'].volume - a[0].volume) < .01 and abs(g['Negro'].volume - a[1].volume) < .01; assert g['Negro'].bounds[0][2] == 0 and g['Negro'].bounds[1][2] == 1
+print('card.3mf two parts, watertight')
 `, d]).toString(), d);

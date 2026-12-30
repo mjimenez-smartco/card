@@ -80,16 +80,22 @@ function slab(x0, y0, x1, y1, z0, z1) {
   });
   return t;
 }
+const COMB = 0.2; // depth of the comb, mm: the first layer
+/** The comb as the top view sees it, so it reads correctly from the back. */
+const combRects = () => gaugeRects().map(([x, y, a, c]) => [w - x - a, y, a, c]);
 /** White body. The comb is left out of the first 0.2 mm layer; the pieces overlap and slicers join them. */
 function baseMesh(z1) {
-  const g = 0.2, d = 2 * CARD.r, k = CARD.r + 0.1, /* clear of the corner discs' own edges, so no edge is shared by two shells */ holes = gaugeRects().map(([x, y, a, c]) => [w - x - a, y, a, c]);
+  const g = COMB, d = 2 * CARD.r, k = CARD.r + 0.1, /* clear of the corner discs' own edges, so no edge is shared by two shells */ holes = combRects();
   return [...slab(0, 0, w, h, g, z1), ...boxMesh([[k, 0, w - 2 * k, h], [0, k, w, h - 2 * k]], 0, g + 0.1, holes), ...[0, w - d].flatMap(x => [0, h - d].flatMap(y => slab(x, y, x + d, y + d, 0, g + 0.1)))];
 }
 
-/** Binary STL. part: 'full' (one piece, filament swap), 'base' or 'ink' (two-colour printers). */
+/** Everything black: the comb, flush in the first layer, and the raised front pattern. */
+const blackMesh = () => [...boxMesh(combRects(), 0, COMB), ...boxMesh(inkRects(), CARD.base, CARD.base + CARD.ink)];
+
+/** Binary STL. part: 'full' (one piece, filament swap, engraved comb), 'base' or 'ink' (two-colour printers). */
 export function cardSTL(part = 'full') {
   const { base, ink } = CARD;
-  const tris = part === 'base' ? baseMesh(base) : part === 'ink' ? boxMesh(inkRects(), base, base + ink)
+  const tris = part === 'base' ? baseMesh(base) : part === 'ink' ? blackMesh()
     : [...baseMesh(base), ...boxMesh(inkRects(), base - 0.2, base + ink)];
   const buf = new ArrayBuffer(84 + tris.length * 50), v = new DataView(buf);
   v.setUint32(80, tris.length, true);
@@ -101,6 +107,37 @@ export function cardSTL(part = 'full') {
     o += 2;
   }
   return buf;
+}
+
+/** Uncompressed zip of text files. */
+function zip(files) {
+  const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  const enc = new TextEncoder(), out = [], dir = []; let at = 0;
+  const rec = (sig, vals) => { const v = new DataView(new ArrayBuffer(4 + vals.reduce((s, [n]) => s + n, 0))); v.setUint32(0, sig, true); let o = 4; for (const [n, x] of vals) { if (n === 2) v.setUint16(o, x, true); else v.setUint32(o, x, true); o += n; } return new Uint8Array(v.buffer); };
+  for (const [name, text] of files) {
+    const n = enc.encode(name), d = enc.encode(text); let c = 0xFFFFFFFF; for (const b of d) c = table[(c ^ b) & 255] ^ (c >>> 8);
+    const head = [[2, 20], [2, 0], [2, 0], [2, 0], [2, 0x21], [4, (c ^ 0xFFFFFFFF) >>> 0], [4, d.length], [4, d.length], [2, n.length], [2, 0]]; // dated 1980-01-01: the same card is the same file
+    dir.push(rec(0x02014b50, [[2, 20], ...head, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), n);
+    const l = rec(0x04034b50, head); out.push(l, n, d); at += l.length + n.length + d.length;
+  }
+  const size = dir.reduce((s, b) => s + b.length, 0), all = [...out, ...dir, rec(0x06054b50, [[2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, at], [2, 0]])];
+  const buf = new Uint8Array(all.reduce((s, b) => s + b.length, 0)); let o = 0; for (const b of all) { buf.set(b, o); o += b.length; }
+  return buf.buffer;
+}
+
+/** Two-colour 3MF: one object with a white part (filament 1) and a black part (filament 2). Bambu Studio only keeps the filaments of files that carry its Application tag. */
+export function card3MF() {
+  const f = n => +n.toFixed(4), parts = [[1, 'Blanco', baseMesh(CARD.base), '#FFFFFFFF'], [2, 'Negro', blackMesh(), '#000000FF']];
+  const mesh = t => { const ids = new Map(), id = p => { const k = `x="${f(p[0])}" y="${f(p[1])}" z="${f(p[2])}"`; if (!ids.has(k)) ids.set(k, ids.size); return ids.get(k); };
+    const tri = t.map(q => { const [a, b, c] = q.map(id); return `<triangle v1="${a}" v2="${b}" v3="${c}"/>`; }).join('');
+    return `<mesh><vertices>${[...ids.keys()].map(k => `<vertex ${k}/>`).join('')}</vertices><triangles>${tri}</triangles></mesh>`; };
+  const X = '<?xml version="1.0" encoding="UTF-8"?>\n', at = '1 0 0 0 1 0 0 0 1', meta = (k, v) => `<metadata key="${k}" value="${v}"/>`;
+  return zip([
+    ['[Content_Types].xml', `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`],
+    ['_rels/.rels', `${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`],
+    ['3D/3dmodel.model', `${X}<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">BambuStudio-02.00.00.00</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources><basematerials id="10">${parts.map(p => `<base name="${p[1]}" displaycolor="${p[3]}"/>`).join('')}</basematerials>${parts.map(([i, n, t]) => `<object id="${i}" name="${n}" type="model" pid="10" pindex="${i - 1}">${mesh(t)}</object>`).join('')}<object id="3" name="Tarjeta" type="model"><components>${parts.map(p => `<component objectid="${p[0]}" transform="${at} 0 0 0"/>`).join('')}</components></object></resources><build><item objectid="3" transform="${at} 40 40 0" printable="1"/></build></model>`],
+    ['Metadata/model_settings.config', `${X}<config><object id="3">${meta('name', 'Tarjeta')}${meta('extruder', 1)}${parts.map(p => `<part id="${p[0]}" subtype="normal_part">${meta('name', p[1])}${meta('extruder', p[0])}</part>`).join('')}</object></config>`],
+  ]);
 }
 
 /** Letter-size PDF at 1:1 with three identical cards and the flute gauge, to try the app before 3D printing. */

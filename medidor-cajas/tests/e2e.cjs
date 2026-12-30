@@ -21,7 +21,7 @@ const size = async p => (await p.textContent('#big')).replace(/,/g, '').match(/[
   const plain = await grab('#askSkip'); assert(/LWPOLYLINE/.test(plain) && !/^AcDbLine$/m.test(plain), 'outline only is the default');
   assert(await p.isDisabled('[data-tool=crease]')); await p.click('[data-trace=both]'); await shot(p, 'desktop-both'); const dxf = await grab('#dxf');
   await p.click('[data-tool=undo]'); assert(!/^AcDbLine$/m.test(await grab('#dxf'))); await p.click('[data-trace=both]'); assert(/LWPOLYLINE/.test(dxf) && (dxf.match(/^AcDbLine$/gm) || []).length === 12, 'creases ' + (dxf.match(/^AcDbLine$/gm) || []).length); if (out) fs.writeFileSync(path.join(out, 'demo.dxf'), dxf, 'latin1');
-  assert((await grab('[data-stl=full]')).length > 5000); assert(/%PDF/.test(await grab('#pdf')));
+  assert((await grab('[data-stl=full]')).length > 5000); assert(/%PDF/.test(await grab('#pdf'))); assert(/^PK/.test(await grab('#mf')));
   // Tap the left panel edge, correct the scale with a tape reading, undo.
   await p.evaluate(() => scrollTo(0, 0)); const box = await p.locator('#cv').boundingBox(), before = await size(p);
   const at = (X, Y) => { const g = 1032 * 0.04 + 10, k = Math.min(box.width / (1032 + 2 * g), box.height / (384 + 2 * g)) * 0.97; return [box.x + box.width / 2 + (X - 516) * k, box.y + box.height / 2 + (Y - 192) * k]; };

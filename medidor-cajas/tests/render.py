@@ -1,5 +1,5 @@
 """Renders a synthetic phone photo of a flat RSC blank with reference cards. Usage: render.py out.jpg [seed] [cards] [tilt]"""
-import sys, json, re, pathlib, numpy as np, cv2
+import os, sys, json, re, pathlib, numpy as np, cv2
 PK, PG, PT = (float(v) for v in (sys.argv[6].split(',') if len(sys.argv) > 6 else (1, 0, 1)))  # card print: scale, ink spread per side (mm), thickness (mm)
 out, seed, ncards, tilt = sys.argv[1], int((sys.argv + [1])[2] if len(sys.argv) > 2 else 1), int(sys.argv[3]) if len(sys.argv) > 3 else 1, float(sys.argv[4]) if len(sys.argv) > 4 else 14
 rng = np.random.default_rng(seed); S = 5  # px per mm on the plane
@@ -42,6 +42,12 @@ def card(i, cx, cy, ang):
     gx = m + b + qz; cw, ch = (CW - 2 * gx) / 6, (CH - 2 * gx) / 3
     for k, v in enumerate(codes[0]):
         if v == '1': rect(gx + k % 6 * cw, gx + k // 6 * ch, cw, ch, (32, 30, 30))
+    if os.environ.get('GHOST'):  # black comb on the back showing through the white: darkens it by this fraction
+        gh = np.zeros(tx.shape[:2], bool)
+        def mark(x, y, w, hh): gh[max(0, round(y * Z)):round((y + hh) * Z), max(0, round(x * Z)):round((x + w) * Z)] = True
+        for L_, p, f_ in ((CW, 304.8 / 39, lambda v: mark(CW - v - 1, 0, 1, 6)), (CW, 304.8 / 47, lambda v: mark(CW - v - 1, CH - 6, 1, 6)), (CH, 304.8 / 90, lambda v: mark(CW - 6, v, 6, 1))):
+            n = int((L_ - 12) // p); [f_((L_ - n * p) / 2 + i * p - 0.5) for i in range(n + 1)]
+        tx[gh & (tx[..., 0] > 100)] = (np.array((232, 236, 236)) * (1 - float(os.environ['GHOST']))).astype(np.uint8)
     k = S / Z * PK * LIFT; cx, cy = [(v + o - h - q) * LIFT + h + q - o for v, o, h, q in ((cx, ox, TW / 2, C[0]), (cy, oy, TH / 2, C[1]))]; c, s = np.cos(ang) * k, np.sin(ang) * k; ex, ey = (cx + ox) * S, (cy + oy) * S; hx, hy = CW * Z / 2, CH * Z / 2
     # Pixel centres sit at +0.5 on both sides of the mapping.
     A = np.array([[c, -s, ex - c * hx + s * hy + (c - s) / 2 - .5], [s, c, ey - s * hx - c * hy + (s + c) / 2 - .5]])
