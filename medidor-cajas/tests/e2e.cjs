@@ -21,9 +21,11 @@ const size = async p => (await p.textContent('#big')).replace(/,/g, '').match(/[
   assert(await p.isDisabled('[data-tool=crease]')); await p.click('[data-trace=both]'); await shot(p, 'desktop-both'); const dxf = await grab('#dxf');
   await p.click('[data-tool=undo]'); assert(!/^AcDbLine$/m.test(await grab('#dxf'))); await p.click('[data-trace=both]'); assert(/LWPOLYLINE/.test(dxf) && (dxf.match(/^AcDbLine$/gm) || []).length === 12, 'creases ' + (dxf.match(/^AcDbLine$/gm) || []).length); if (out) fs.writeFileSync(path.join(out, 'demo.dxf'), dxf, 'latin1');
   assert((await grab('[data-stl=full]')).length > 5000); assert(/%PDF/.test(await grab('#pdf'))); assert(/^PK/.test(await grab('#mf')));
+  // The photo can be hidden, and stays hidden after a reload; the drawing and its overall dimensions remain.
+  { const px = () => p.evaluate(() => { const c = document.getElementById('cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, k = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3]) n++; if (d[i] === 31 && d[i + 1] === 33 && d[i + 2] === 35) k++; } return [n / d.length * 4, k]; }), a = await px(); await p.uncheck('#showPhoto'); await p.waitForTimeout(100); const z = await px(); assert(a[0] > 0.5 && z[0] < 0.2 && z[1] > 1500, `${a} ${z}`); await shot(p, 'desktop-nophoto'); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('sco-medidor')).photo), false); await p.check('#showPhoto'); }
   // Tap the left panel edge, correct the scale with a tape reading, undo.
   await p.evaluate(() => scrollTo(0, 0)); const box = await p.locator('#cv').boundingBox(), before = await size(p);
-  const at = (X, Y) => { const g = 1032 * 0.04 + 10, k = Math.min(box.width / (1032 + 2 * g), box.height / (384 + 2 * g)) * 0.97; return [box.x + box.width / 2 + (X - 516) * k, box.y + box.height / 2 + (Y - 192) * k]; };
+  const at = (X, Y) => { const k = Math.min((box.width - 92) / 1032, (box.height - 92) / 384); return [box.x + box.width / 2 + (X - 516) * k, box.y + box.height / 2 + (Y - 192) * k]; };
   await p.mouse.click(...at(1032, 130)); await p.click('details:has(#tol) > summary'); assert(/384/.test(await p.locator('#what option:checked').textContent())); assert.equal(await p.inputValue('#what'), 'line'); await p.fill('#real', '388'); await p.click('#apply'); const cal = await size(p); assert(Math.abs(cal[1] - 388) < 0.6 && cal[0] > before[0] + 5, String(cal));
   await p.click('[data-tool=undo]'); assert.deepEqual(await size(p), before);
   // Draw a crease, a circle; drag a corner; undo all.

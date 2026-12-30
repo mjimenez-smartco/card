@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   const size = async () => (await p.textContent('#big')).replace(/,/g, '').match(/[\d.]+/g).map(Number), idle = async () => { await p.waitForFunction(() => document.getElementById('busy').hidden); await p.waitForTimeout(200); }, is = async (w, h) => { const s = await size(); assert(Math.abs(s[0] - w) < 2.5 && Math.abs(s[1] - h) < 2.5, `${s} instead of ${w},${h}`); };
   const dxf = async () => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#dxf')]); return fs.readFileSync(await d.path(), 'latin1'); };
   const shot = n => out && p.screenshot({ path: path.join(out, n + '.png'), fullPage: true });
-  await is(1032, 454); await shot('pick-1'); const box = await p.locator('#cv').boundingBox(), g = 1032 * 0.04 + 10, k = Math.min(box.width / (1032 + 2 * g), box.height / (454 + 2 * g)) * 0.97, at = (X, Y) => [box.x + box.width / 2 + (X - 516) * k, box.y + box.height / 2 + (Y - 227) * k];
+  await is(1032, 454); await shot('pick-1'); const box = await p.locator('#cv').boundingBox(), k = Math.min((box.width - 92) / 1032, (box.height - 92) / 454), at = (X, Y) => [box.x + box.width / 2 + (X - 516) * k, box.y + box.height / 2 + (Y - 227) * k];
   // A circle drawn by hand has to survive the clicks.
   await p.click('[data-tool=hole]'); await p.mouse.move(...at(900, 180)); await p.mouse.down(); await p.mouse.move(...at(910, 180)); await p.mouse.move(...at(920, 180)); await p.mouse.up();
   await p.click('[data-tool=exclude]'); await p.mouse.click(...at(470, 420)); await idle(); await is(1032, 384); await shot('pick-2');

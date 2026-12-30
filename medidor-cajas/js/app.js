@@ -5,7 +5,7 @@ import { focal35 } from './exif.js';
 import { arcOf } from './shape.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
-const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '1', sym: 'auto', trace: 'outline', dims: false, square: true, name: '' };
+const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '1', sym: 'auto', trace: 'outline', dims: false, photo: true, square: true, name: '' };
 let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem(KEY)); set = { ...DEF, ...old }; if (old && !old.v && old.round === '0.5') set.round = '1'; } catch { /* storage unavailable */ }
 if (set.sizes?.[0]) set.size = set.sizes[0]; delete set.sizes; delete set.id; set.v = 2; // from the version with cards A to D
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch { /* storage unavailable */ } };
@@ -27,7 +27,7 @@ const frame = () => set.size || (sample || !set.thickness ? null : PRINTED);
 const opts = () => ({ frame: frame(), measured: !!set.size, thickness: set.thickness, square: set.square, sym: set.sym, tolerance: tolerance });
 
 /* ---------- State ---------- */
-let count = 0, adding = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
+let count = 0, adding = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move';
 let D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }, hist = [], sel = null, draft = null, corners = [], view = { k: 1, x: 0, y: 0 };
 const stage = s => { app.dataset.stage = s; }, copy = o => JSON.parse(JSON.stringify(o));
 const push = () => { hist.push({ D: copy(D), V: { res, bounds, bg } }); if (hist.length > 100) hist.shift(); while (new Set(hist.map(h => h.V.bg)).size > 8) hist.shift(); }; // each click keeps its own flattened photo
@@ -133,14 +133,15 @@ function errors() {
 /* ---------- Drawing ---------- */
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; if (!r.width) return; cv.width = r.width * d; cv.height = r.height * d; draw(); }
+const ROOM = 46; // px around the drawing for the overall dimensions
 function fit() {
-  const r = cv.getBoundingClientRect(); let b; if (app.dataset.stage === 'done' && bounds) b = [bounds[0] * D.sx, bounds[1] * D.sy, bounds[2] * D.sx, bounds[3] * D.sy]; else if (photo) b = [0, 0, photo.width, photo.height]; else return;
-  const k = Math.min(r.width / (b[2] - b[0]), r.height / (b[3] - b[1])) * 0.97; view = { k, x: r.width / 2 - k * (b[0] + b[2]) / 2, y: r.height / 2 - k * (b[1] + b[3]) / 2 }; draw();
+  const r = cv.getBoundingClientRect(), done = app.dataset.stage === 'done', o = done && D.shapes.some(isOutline) && extent(D.shapes); let b, pad = 0; if (o) { b = [o.x0, o.y0, o.x0 + o.w, o.y0 + o.h]; pad = ROOM; } else if (done && bounds) b = [bounds[0] * D.sx, bounds[1] * D.sy, bounds[2] * D.sx, bounds[3] * D.sy]; else if (photo) b = [0, 0, photo.width, photo.height]; else return;
+  const k = pad ? Math.min((r.width - 2 * pad) / (b[2] - b[0]), (r.height - 2 * pad) / (b[3] - b[1])) : Math.min(r.width / (b[2] - b[0]), r.height / (b[3] - b[1])) * 0.97; view = { k, x: r.width / 2 - k * (b[0] + b[2]) / 2, y: r.height / 2 - k * (b[1] + b[3]) / 2 }; draw();
 }
 function paint(c, v, big = 1) {
   const P = p => [p[0] * v.k + v.x, p[1] * v.k + v.y], raw = app.dataset.stage !== 'done';
   if (raw) { if (photo) c.drawImage(photo, v.x, v.y, photo.width * v.k, photo.height * v.k); }
-  else if (bg && showPhoto) { const A = res.area, a = P([A[0] * D.sx, A[1] * D.sy]), b = P([A[2] * D.sx, A[3] * D.sy]); c.drawImage(bg, a[0], a[1], b[0] - a[0], b[1] - a[1]); }
+  else if (bg && set.photo) { const A = res.area, a = P([A[0] * D.sx, A[1] * D.sy]), b = P([A[2] * D.sx, A[3] * D.sy]); c.drawImage(bg, a[0], a[1], b[0] - a[0], b[1] - a[1]); }
   const piece = (s, a, b) => { const k = bend(s, a); if (!k) return c.lineTo(...P(s.pts[b])); const o = arcOf(s.pts[a], s.pts[b], k); c.arc(...P(o.c), o.r * v.k, o.a0, o.a0 + o.s, o.s < 0); };
   const path = s => { c.beginPath(); if (s.type === 'circle') { const q = P(s.c); c.arc(q[0], q[1], s.r * v.k, 0, 7); } else { c.moveTo(...P(s.pts[0])); (s.open ? s.pts.slice(1).map((_, i) => [i, i + 1]) : segs(s)).forEach(([a, b]) => piece(s, a, b)); if (s.type === 'poly' && !s.open) c.closePath(); } };
   const stroke = s => { path(s); c.setLineDash([]); c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 4.5; c.stroke(); path(s); c.setLineDash(s.layer === 'CREASE' ? [8, 5] : []); c.strokeStyle = css(s.layer === 'CREASE' ? '--crease' : '--cut'); c.lineWidth = 2; c.stroke(); c.setLineDash([]); };
@@ -148,6 +149,17 @@ function paint(c, v, big = 1) {
   const dot = (p, on, tight) => { const q = P(p); c.beginPath(); c.arc(q[0], q[1], on ? 7 : tight ? 2 : 4.5, 0, 7); c.fillStyle = on ? css('--or') : '#fff'; c.fill(); c.strokeStyle = '#1F2123'; c.lineWidth = tight && !on ? 1 : 1.5; c.stroke(); };
   if (raw) corners.forEach(p => dot(p, true));
   else { D.shapes.forEach((s, i) => (s.pts || [s.c]).forEach((p, j) => { const on = sel?.s === i && sel.v === j; if (on || big === 1) dot(p, on, s.c ? s.r * v.k < 14 : s.type === 'poly' && Math.min(dist(p, s.pts[(j + 1) % s.pts.length]), dist(p, s.pts.at(j - 1))) * v.k < 14); })); if (draft?.pts) draft.pts.forEach((p, i) => dot(p, i === 0)); }
+}
+/** Overall width under the drawing and overall height to its left, the same figures as the result. */
+function overall() {
+  if (!D.shapes.some(isOutline)) return; const b = extent(outShapes()), e = extent(D.shapes), [x0, y0] = scr([e.x0, e.y0]), [x1, y1] = scr([e.x0 + e.w, e.y0 + e.h]), off = 30;
+  const bar = (A, B, u, text) => { // u: away from the drawing
+    const L = dist(A, B), d = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], at = (p, along, out) => [p[0] + d[0] * along + u[0] * out, p[1] + d[1] * along + u[1] * out]; if (L < 24) return;
+    const go = () => { cx.beginPath(); for (const [p, s] of [[A, 1], [B, -1]]) { cx.moveTo(...at(p, 0, 9)); cx.lineTo(...at(p, 0, off + 6)); cx.moveTo(...at(p, s * 8, off - 4)); cx.lineTo(...at(p, 0, off)); cx.lineTo(...at(p, s * 8, off + 4)); } cx.moveTo(...at(A, 0, off)); cx.lineTo(...at(B, 0, off)); cx.stroke(); };
+    cx.setLineDash([]); cx.strokeStyle = 'rgba(255,255,255,.9)'; cx.lineWidth = 4.5; go(); cx.strokeStyle = '#1F2123'; cx.lineWidth = 1.75; go();
+    const m = at([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], 0, off), w = cx.measureText(text).width + 14; cx.save(); cx.translate(...m); if (u[0]) cx.rotate(-Math.PI / 2); cx.fillStyle = '#1F2123'; cx.beginPath(); cx.roundRect(-w / 2, -11, w, 22, 5); cx.fill(); cx.fillStyle = '#fff'; cx.fillText(text, 0, 1); cx.restore();
+  };
+  cx.font = '800 14px "Nunito Sans",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; bar([x0, y1], [x1, y1], [0, 1], `${len(b.w)} ${set.units}`); bar([x0, y0], [x0, y1], [-1, 0], `${len(b.h)} ${set.units}`);
 }
 function labels() {
   cx.font = '800 13px "Nunito Sans",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; const used = [];
@@ -159,7 +171,7 @@ function labels() {
   }));
   if (draft && draft.type !== 'poly') { const v = draft.type === 'circle' ? '⌀ ' + len(draft.r * 2) : len(dist(...draft.pts)), q = scr(draft.type === 'circle' ? draft.c : draft.pts[1]), w = cx.measureText(v).width + 12; cx.fillStyle = '#FF6B00'; cx.beginPath(); cx.roundRect(q[0] - w / 2, q[1] - 34, w, 20, 4); cx.fill(); cx.fillStyle = '#1F2123'; cx.fillText(v, q[0], q[1] - 23); }
 }
-let raf = 0; const draw = () => { raf ||= requestAnimationFrame(() => { raf = 0; const d = devicePixelRatio || 1; cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, cv.width, cv.height); paint(cx, view); if (app.dataset.stage === 'done') labels(); }); };
+let raf = 0; const draw = () => { raf ||= requestAnimationFrame(() => { raf = 0; const d = devicePixelRatio || 1; cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, cv.width, cv.height); paint(cx, view); if (app.dataset.stage === 'done') { labels(); overall(); } }); };
 function zoomGlass(p, at) {
   loupe.hidden = !p; if (!p) return; const c = loupe.getContext('2d'), k = view.k * 3; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = css('--bg'); c.fillRect(0, 0, 150, 150); paint(c, { k, x: 75 - p[0] * k, y: 75 - p[1] * k }, 3);
   c.strokeStyle = 'rgba(31,33,35,.8)'; c.lineWidth = 1; c.beginPath(); c.moveTo(75, 60); c.lineTo(75, 90); c.moveTo(60, 75); c.lineTo(90, 75); c.stroke(); const left = at[0] > 180 || at[1] > 180; loupe.style.left = left ? '10px' : 'auto'; loupe.style.right = left ? 'auto' : '10px';
@@ -221,19 +233,19 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z'
 function undo() { if (app.dataset.stage === 'corners') corners.pop(); else if (draft?.type === 'poly') { draft.pts.pop(); if (!draft.pts.length) draft = null; } else if (hist.length) { const v = res; pop(); sel = null; message(''); if (v !== res) { fit(); if (res?.sym && res.sym.ask !== set.sym) { set.sym = res.sym.ask; save(); } } if (D.trace !== set.trace) { set.trace = D.trace; save(); if (tool === 'crease' && D.trace === 'outline') tool = 'move'; } } refresh(); }
 
 /* ---------- Panels ---------- */
-const ICON = { move: 'M4 4l6 15 2.4-6.6L19 10z', include: 'M4 4h16v16H4zM12 8v8M8 12h8', exclude: 'M4 4h16v16H4zM8 12h8', point: 'M3 17L9 9M15 9l6 8M12 4v8M8 8h8', crease: 'M3 12h4M10 12h4M17 12h4', cut: 'M3 12h18', hole: 'M12 4a8 8 0 100 16 8 8 0 000-16', outline: 'M5 5h9v5h5v9H5z', delete: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', photo: 'M4 6h16v12H4zM4 16l5-5 4 4 3-3 4 4' };
+const ICON = { move: 'M4 4l6 15 2.4-6.6L19 10z', include: 'M4 4h16v16H4zM12 8v8M8 12h8', exclude: 'M4 4h16v16H4zM8 12h8', point: 'M3 17L9 9M15 9l6 8M12 4v8M8 8h8', crease: 'M3 12h4M10 12h4M17 12h4', cut: 'M3 12h18', hole: 'M12 4a8 8 0 100 16 8 8 0 000-16', outline: 'M5 5h9v5h5v9H5z', delete: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5' };
 function buildTools() {
-  $('tools').replaceChildren(...['move', 'include', 'exclude', 'point', 'crease', 'cut', 'hole', 'outline', 'delete', 'undo', 'fit', 'photo'].map(k => {
-    const b = document.createElement('button'), T = ['undo', 'fit', 'photo'].includes(k); b.type = 'button'; b.dataset.tool = k; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`; b.append(t(T ? k : 'tool.' + k));
-    b.onclick = () => { if (k === 'undo') undo(); else if (k === 'fit') fit(); else if (k === 'photo') { showPhoto = !showPhoto; refresh(); } else setTool(k); }; return b;
+  $('tools').replaceChildren(...['move', 'include', 'exclude', 'point', 'crease', 'cut', 'hole', 'outline', 'delete', 'undo', 'fit'].map(k => {
+    const b = document.createElement('button'), T = ['undo', 'fit'].includes(k); b.type = 'button'; b.dataset.tool = k; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`; b.append(t(T ? k : 'tool.' + k));
+    b.onclick = () => { if (k === 'undo') undo(); else if (k === 'fit') fit(); else setTool(k); }; return b;
   }));
 }
 function setTool(k) { tool = k; draft = null; if (k !== 'move') sel = null; refresh(); }
 function refresh() {
   const st = app.dataset.stage, done = st === 'done';
-  for (const b of $('tools').children) { const k = b.dataset.tool; if (k === 'undo') b.disabled = !(hist.length || draft || corners.length); else if (k === 'fit') b.disabled = false; else { b.disabled = !done || (k === 'crease' && set.trace === 'outline'); b.setAttribute('aria-pressed', k === 'photo' ? showPhoto : k === tool); } }
+  for (const b of $('tools').children) { const k = b.dataset.tool; if (k === 'undo') b.disabled = !(hist.length || draft || corners.length); else if (k === 'fit') b.disabled = false; else { b.disabled = !done || (k === 'crease' && set.trace === 'outline'); b.setAttribute('aria-pressed', k === tool); } }
   cv.style.cursor = done && (tool === 'include' || tool === 'exclude') ? 'crosshair' : ''; $('hint').textContent = t('h.' + (st === 'corners' ? 'corners' : done ? tool : 'move')); $('useCorners').hidden = st !== 'corners' || corners.length < 4;
-  document.querySelectorAll('.lg').forEach(e => { e.hidden = !done || (set.trace === 'outline' && !!e.querySelector('.crease')); }); $('trace').hidden = !done; $('symm').hidden = !done || !res?.poly; $('sym').value = set.sym;
+  document.querySelectorAll('.lg').forEach(e => { e.hidden = !done || (set.trace === 'outline' && !!e.querySelector('.crease')); }); $('trace').hidden = !done; $('photoL').hidden = !done; $('symm').hidden = !done || !res?.poly; $('sym').value = set.sym;
   $('sym').options[0].textContent = t('symAuto') + (set.sym === 'auto' && res?.sym ? `: ${t({ xy: 'symXY', x: 'symX', y: 'symY', none: 'symNot' }[res.sym.got])}` : ''); document.querySelectorAll('[data-trace]').forEach(b => b.setAttribute('aria-pressed', b.dataset.trace === set.trace)); document.querySelectorAll('.u').forEach(e => { e.textContent = set.units; });
   const has = done && D.shapes.length > 0; ['dxf', 'svg', 'copy'].forEach(i => { $(i).disabled = !has; });
   $('big').textContent = '—'; $('est').textContent = ''; if (has) { const b = extent(outShapes()), e = errors(); $('big').textContent = `${len(b.w)} × ${len(b.h)} ${set.units}`; $('est').textContent = `${t('est')(len(e[0]), len(e[1]), set.units)}. ${t('cards')(res.cards.length)}.${res.photos.of > 1 ? ' ' + t('used')(res.photos.used, res.photos.of) + '.' : ''}${D.cal.x || D.cal.y ? ' ' + t('ctrue') + '.' : ''}`; }
@@ -344,6 +356,7 @@ $('units').value = set.units; $('units').onchange = e => { set.units = e.target.
 const flute = v => { set.flute = v; $('flute').value = v; save(); };
 $('flute').value = set.flute; $('flute').onchange = e => { flute(e.target.value); $('count').value = $('countMsg').textContent = ''; };
 $('count').oninput = e => { const n = +e.target.value, k = n > 0 && fluteFromCount(n); if (k) flute(k); $('countMsg').textContent = n > 0 ? k ? t('countOk')(k) : t('countNo') : ''; };
+$('showPhoto').checked = set.photo; $('showPhoto').onchange = e => { set.photo = e.target.checked; save(); draw(); };
 $('dims').checked = set.dims; $('dims').onchange = e => { set.dims = e.target.checked; save(); };
 $('dxf').onclick = () => download(`${fname()}${set.flute && '-' + set.flute}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims, note: set.flute && `${t('flute')} ${set.flute}` }), 'application/dxf'); $('svg').onclick = () => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml');
 document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${b.dataset.stl}.stl`, cardSTL(b.dataset.stl), 'model/stl'); }); $('mf').onclick = () => download('tarjeta-smartco.3mf', card3MF(), 'model/3mf'); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
