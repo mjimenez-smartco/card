@@ -23,6 +23,9 @@ sh = np.zeros(im.shape[:2], np.float32); cv2.fillPoly(sh, [q(P) + 16 * S], 1.0, 
 mask = np.zeros(im.shape[:2], np.uint8); cv2.fillPoly(mask, [q(P)], 255, cv2.LINE_AA, 4)
 kraft = np.full(im.shape, (105, 150, 188), np.float32) + noise(12, 4) + noise(700, 3)
 kraft = np.clip(kraft, 0, 255).astype(np.uint8)
+PANEL = os.environ.get('PANEL')  # b,g,r of a printed last panel, flaps included; OBJECT: something of that colour lying on the floor against the box
+if PANEL: kraft[:, int((xs[3] + h + ox) * S):] = np.clip(np.array([float(v) for v in PANEL.split(',')]) + noise(300, 3)[:, int((xs[3] + h + ox) * S):], 0, 255)
+if os.environ.get('OBJECT'): im[int((oy + Ht - 1) * S):int((oy + Ht + 70) * S), int((ox + 420) * S):int((ox + 520) * S)] = [float(v) for v in os.environ['OBJECT'].split(',')]
 def ln(a, b): cv2.line(kraft, tuple(map(int, q([a])[0])), tuple(map(int, q([b])[0])), (80, 120, 155), int(1.5 * S), cv2.LINE_AA, 4)
 for y in (Y0, Y1): ln((xs[0], y), (xs[4], y))
 for x in xs[:4]: ln((x, Y0), (x, Y1))

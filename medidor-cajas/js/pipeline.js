@@ -55,7 +55,7 @@ const mainAngle = E => { let s = 0, c = 0; for (const e of E) { s += e.L * Math.
 
 /**
  * opts: frame = [w, h] measured black frame; thickness = card thickness, mm; f35 = focal length (35 mm terms); square = the sheet has square corners;
- * tolerance = colour tolerance (null = automatic); cards = manual cards.
+ * tolerance = colour tolerance (null = automatic); cards = manual cards; picks = [{ x, y, keep }] photo points whose colour the user added to or took off the sheet; auto = false skips the floor check.
  */
 export function measure(img, opts = {}, progress = () => {}) {
   const G = toGray(img), found = opts.cards || detectCards(img, G);
@@ -68,7 +68,7 @@ export function measure(img, opts = {}, progress = () => {}) {
   });
   let sol = solveCamera(img.width, img.height, cards);
   progress('outline');
-  const seg = segment(img, found, opts.tolerance || null);
+  const seg = segment(img, found, opts.tolerance || null, opts);
   const flat = s => { const l = lowerPlane(s.cam, opts.thickness ?? 0, opts.f35 || 26); return { ...s, cam: l.cam, height: l.Z }; };
   const out = { cards: found, blur: img.blur, seg, solve: sol, opts };
   if (!seg || seg.contour.length < 40) { sol = flat(sol); return { ...out, solve: sol, ...frame(img, sol, sol.theta, null), poly: null }; }
