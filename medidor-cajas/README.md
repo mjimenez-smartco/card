@@ -7,6 +7,9 @@ Una o varias fotos de una caja extendida + tarjeta de referencia → DXF a tama�
 - `js/solve.js`: cámara → milímetros (perspectiva, lente y varias tarjetas) su incertidumbre, y la corrección por el grosor de la tarjeta (usa la distancia focal de `js/exif.js`).
 - `js/shape.js`: convierte la orilla en pocas rectas y arcos, con el vocabulario del código FEFCO (orillas a escuadra, cortes a 10, 15, 30, 45 y 60°, esquinas redondas, medias lunas, ranuras) y los suajes en círculos, ranuras redondeadas, rectángulos o trazos libres. Ningún punto queda a menos de 3 mm de otro (tolerancia de fabricación). Un arco es un punto `[x, y, b]`, con `b` = bulge del DXF.
 - `js/pipeline.js`: mide una o varias fotos. Con varias, cada una resuelve su cámara, `align` las empalma por el contorno y la tarjeta, `solveTogether` (en `solve.js`) las resuelve juntas y `merge` promedia la orilla. Muestra la foto más confiable y descarta las de otra caja. También deduce los dobleces de las ranuras.
+- `js/symmetry.js`: busca simetría izquierda/derecha y arriba/abajo, promedia los lados y los dibuja idénticos. Automática exige que coincida casi todo el contorno.
+- Solapas levantadas: con varias fotos, `solveTogether` estima cuánto sube cada lado (`rise`) y lo corrige. Con una sola no se puede saber; el error estimado lo incluye.
+- Cámara: `getUserMedia` para varias tomas seguidas (en el artifact requiere la capacidad `camera`); si no está disponible, la cámara del teléfono las va juntando.
 - `js/dxf.js`: DXF R2000 y SVG.
 
 Pruebas (`pip install numpy opencv-python-headless ezdxf trimesh networkx scipy`, Playwright):
@@ -14,6 +17,9 @@ Pruebas (`pip install numpy opencv-python-headless ezdxf trimesh networkx scipy`
     node tests/measure.test.mjs   # fotos sintéticas con medidas conocidas
     node tests/shape.test.mjs     # rectas, arcos, ángulos y suajes
     node tests/photos.test.mjs    # charola suajada, una y varias fotos
+    node tests/lift.test.mjs      # solapas levantadas
+    node tests/symmetry.test.mjs  # simetría
+    node tests/camera-ui.cjs      # varias tomas, simetría y redondeo en la app
     node tests/photos-ui.cjs      # varias fotos y suajes en la app
     node tests/picks.test.mjs     # revisión del piso e Incluir/Excluir
     node tests/picks-ui.cjs       # Incluir/Excluir en la app

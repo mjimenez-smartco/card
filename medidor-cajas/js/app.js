@@ -5,9 +5,9 @@ import { focal35 } from './exif.js';
 import { arcOf } from './shape.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
-const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '0.5', trace: 'outline', dims: false, square: true, name: '' };
-let set = { ...DEF }; try { set = { ...DEF, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* storage unavailable */ }
-if (set.sizes?.[0]) set.size = set.sizes[0]; delete set.sizes; delete set.id; // from the version with cards A to D
+const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '1', sym: 'auto', trace: 'outline', dims: false, square: true, name: '' };
+let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem(KEY)); set = { ...DEF, ...old }; if (old && !old.v && old.round === '0.5') set.round = '1'; } catch { /* storage unavailable */ }
+if (set.sizes?.[0]) set.size = set.sizes[0]; delete set.sizes; delete set.id; set.v = 2; // from the version with cards A to D
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch { /* storage unavailable */ } };
 const t = k => T[set.lang][k] ?? k;
 
@@ -22,7 +22,7 @@ async function send(msg, transfer = []) {
   if (worker) worker.postMessage(msg, transfer);
   else setTimeout(() => { try { local(msg, onMsg); } catch (x) { failed({ code: 'crash', detail: String(x) }); } }, 30);
 }
-const opts = () => ({ frame: set.size, thickness: set.thickness, square: set.square, tolerance: tolerance });
+const opts = () => ({ frame: set.size, thickness: set.thickness, square: set.square, sym: set.sym, tolerance: tolerance });
 
 /* ---------- State ---------- */
 let count = 0, adding = false, checked = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
@@ -72,6 +72,11 @@ function picture(m) {
 /** Include or exclude: the colour under the cursor, and the parts like it, join or leave the sheet. Whatever was added by hand stays. */
 const byHand = o => !isOutline(o) && !o.auto, unscale = p => [p[0] / D.sx, p[1] / D.sy];
 function pick(p, keep) { message(''); busy('p.outline'); const own = [...D.shapes, ...D.hidden].filter(byHand); send({ type: 'measure', opts: copy(res.opts), pick: { view: res.view, at: unscale(p), keep, points: [unscale(p), ...own.flatMap(o => (o.pts || [o.c]).map(unscale))] } }); }
+/** Which halves must match. The photos are not read again, and what was added by hand stays. */
+function symmetry(v) {
+  if (v !== set.sym) { set.sym = v; save(); } if (app.dataset.stage !== 'done' || !res?.poly) return refresh();
+  message(''); busy('p.shape'); const own = [...D.shapes, ...D.hidden].filter(byHand), p = [0, 0]; act0 = p; send({ type: 'symmetry', opts: { ...copy(res.opts), sym: v }, keep: { view: res.view, points: [p, ...own.flatMap(o => (o.pts || [o.c]).map(unscale))] } });
+}
 function picked(m) {
   push(); const pts = m.moved.map(p => [p[0] * D.sx, p[1] * D.sy]), at = pts.shift(), was = act0; let auto = [...lines(m.creases), ...cutouts(m.holes)]; picture(m);
   const move = o => { if (!byHand(o)) return null; const n = { ...o }; if (n.c) n.c = pts.shift(); else n.pts = n.pts.map(p => [...pts.shift(), ...p.slice(2)]); return n; };
@@ -111,9 +116,13 @@ function snap(p, refs, skip, edges = true) {
   return o;
 }
 const rnd = v => { const r = +set.round; return r ? Math.round(v / r) * r : v; };
-const outShapes = () => D.shapes.map(s => s.type === 'circle' ? { ...s, c: s.c.map(rnd), r: rnd(s.r) || s.r } : { ...s, pts: s.pts.map(p => [rnd(p[0]), rnd(p[1]), ...p.slice(2)]) });
+/** Rounded copy of the drawing. The far half is rounded from the far edge, so that a symmetric box stays symmetric. */
+function outShapes() {
+  const o = D.shapes.find(isOutline), b = o && extent([o]), at = (v, k) => { if (!b || !+set.round) return rnd(v); const L = k ? b.h : b.w, u = v - (k ? b.y0 : b.x0), a = rnd(k ? b.y0 : b.x0), W = rnd(L); return a + (Math.abs(u - L / 2) < 0.02 ? W / 2 : u < L / 2 ? rnd(u) : W - rnd(L - u)); };
+  return D.shapes.map(s => s.type === 'circle' ? { ...s, c: s.c.map(at), r: rnd(s.r * 2) / 2 || s.r } : { ...s, pts: s.pts.map(p => [at(p[0], 0), at(p[1], 1), ...p.slice(2)]) });
+}
 const nf = (v, d) => v.toLocaleString(set.lang === 'es' ? 'es-MX' : 'en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const len = v => set.units === 'in' ? nf(v / 25.4, 3) : nf(v, 1), num = v => set.units === 'in' ? v * 25.4 : v;
+const len = v => set.units === 'in' ? nf(v / 25.4, 3) : nf(v, set.round === '1' && Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1), num = v => set.units === 'in' ? v * 25.4 : v;
 function errors() {
   if (!D.shapes.length || !res) return null; const b = extent(outShapes()), u = res.unc || [b.w * 0.005 + 1, b.h * 0.005 + 1];
   return [[b.w, D.cal.x || D.cal.y, u[0]], [b.h, D.cal.y || D.cal.x, u[1]]].map(([L, c, e]) => c ? Math.hypot(L / c, 0.6) : e);
@@ -202,12 +211,12 @@ const up = e => {
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('keydown', e => {
   const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-  if (m && sel?.v !== undefined) { e.preventDefault(); push(); const o = D.shapes[sel.s]; delete o.auto; const q = o.c || o.pts[sel.v], k = e.shiftKey ? 5 : 0.5; q[0] += m[0] * k; q[1] += m[1] * k; refresh(); }
+  if (m && sel?.v !== undefined) { e.preventDefault(); push(); const o = D.shapes[sel.s]; delete o.auto; const q = o.c || o.pts[sel.v], k = e.shiftKey ? 5 : +set.round || 0.5; q[0] += m[0] * k; q[1] += m[1] * k; refresh(); }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { const o = D.shapes[sel.s]; if (!isOutline(o)) { push(); D.shapes.splice(sel.s, 1); sel = null; } else if (sel.v !== undefined && o.pts.length > 3) { push(); o.pts.splice(sel.v, 1); sel = null; } refresh(); }
   if (e.key === '+' || e.key === '-') { const r = cv.getBoundingClientRect(); zoomAt([r.width / 2, r.height / 2], e.key === '+' ? 1.25 : 0.8); }
 });
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|SELECT/.test(e.target.tagName)) { e.preventDefault(); undo(); } if (e.key === 'Escape') { tip(null); draft = null; sel = null; refresh(); } });
-function undo() { if (app.dataset.stage === 'corners') corners.pop(); else if (draft?.type === 'poly') { draft.pts.pop(); if (!draft.pts.length) draft = null; } else if (hist.length) { const v = res; pop(); sel = null; message(''); if (v !== res) { fit(); } if (D.trace !== set.trace) { set.trace = D.trace; save(); if (tool === 'crease' && D.trace === 'outline') tool = 'move'; } } refresh(); }
+function undo() { if (app.dataset.stage === 'corners') corners.pop(); else if (draft?.type === 'poly') { draft.pts.pop(); if (!draft.pts.length) draft = null; } else if (hist.length) { const v = res; pop(); sel = null; message(''); if (v !== res) { fit(); if (res?.sym && res.sym.ask !== set.sym) { set.sym = res.sym.ask; save(); } } if (D.trace !== set.trace) { set.trace = D.trace; save(); if (tool === 'crease' && D.trace === 'outline') tool = 'move'; } } refresh(); }
 
 /* ---------- Panels ---------- */
 const ICON = { move: 'M4 4l6 15 2.4-6.6L19 10z', include: 'M4 4h16v16H4zM12 8v8M8 12h8', exclude: 'M4 4h16v16H4zM8 12h8', point: 'M3 17L9 9M15 9l6 8M12 4v8M8 8h8', crease: 'M3 12h4M10 12h4M17 12h4', cut: 'M3 12h18', hole: 'M12 4a8 8 0 100 16 8 8 0 000-16', outline: 'M5 5h9v5h5v9H5z', delete: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', photo: 'M4 6h16v12H4zM4 16l5-5 4 4 3-3 4 4' };
@@ -222,7 +231,8 @@ function refresh() {
   const st = app.dataset.stage, done = st === 'done';
   for (const b of $('tools').children) { const k = b.dataset.tool; if (k === 'undo') b.disabled = !(hist.length || draft || corners.length); else if (k === 'fit') b.disabled = false; else { b.disabled = !done || (k === 'crease' && set.trace === 'outline'); b.setAttribute('aria-pressed', k === 'photo' ? showPhoto : k === tool); } }
   cv.style.cursor = done && (tool === 'include' || tool === 'exclude') ? 'crosshair' : ''; $('hint').textContent = t('h.' + (st === 'corners' ? 'corners' : done ? tool : 'move')); $('useCorners').hidden = st !== 'corners' || corners.length < 4;
-  document.querySelectorAll('.lg').forEach(e => { e.hidden = !done || (set.trace === 'outline' && !!e.querySelector('.crease')); }); $('trace').hidden = !done; document.querySelectorAll('[data-trace]').forEach(b => b.setAttribute('aria-pressed', b.dataset.trace === set.trace)); document.querySelectorAll('.u').forEach(e => { e.textContent = set.units; });
+  document.querySelectorAll('.lg').forEach(e => { e.hidden = !done || (set.trace === 'outline' && !!e.querySelector('.crease')); }); $('trace').hidden = !done; $('symm').hidden = !done || !res?.poly; $('sym').value = set.sym;
+  $('sym').options[0].textContent = t('symAuto') + (set.sym === 'auto' && res?.sym ? `: ${t({ xy: 'symXY', x: 'symX', y: 'symY', none: 'symNot' }[res.sym.got])}` : ''); document.querySelectorAll('[data-trace]').forEach(b => b.setAttribute('aria-pressed', b.dataset.trace === set.trace)); document.querySelectorAll('.u').forEach(e => { e.textContent = set.units; });
   const has = done && D.shapes.length > 0; ['dxf', 'svg', 'copy'].forEach(i => { $(i).disabled = !has; });
   $('big').textContent = '—'; $('est').textContent = ''; if (has) { const b = extent(outShapes()), e = errors(); $('big').textContent = `${len(b.w)} × ${len(b.h)} ${set.units}`; $('est').textContent = `${t('est')(len(e[0]), len(e[1]), set.units)}. ${t('cards')(res.cards.length)}.${res.photos.of > 1 ? ' ' + t('used')(res.photos.used, res.photos.of) + '.' : ''}${D.cal.x || D.cal.y ? ' ' + t('ctrue') + '.' : ''}`; }
   options($('what')); $('real').disabled = $('apply').disabled = !has;
@@ -232,7 +242,7 @@ function refresh() {
     $('checks').replaceChildren(...C.map(c => { const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('i'); li.dataset.level = c.level; i.setAttribute('aria-hidden', 'true'); i.textContent = c.level ? '!' : '✓'; b.textContent = t('q.name')[c.id]; li.append(i, b, document.createElement('span')); li.lastChild.textContent = t('q.' + c.id)(Math.round(c.value), c.level, t('q.dir')[c.dir]); return li; }));
   }
   const w = []; if (res && done) { if (!D.shapes.some(isOutline)) w.push(['w.nopoly', 1]); else { if (res.poly && res.contrast < 9) w.push(['w.contrast', 1]); } if (D.shapes.some(o => o.layer === 'CREASE')) w.push(['w.creases', 0]); }
-  if (res && done) { if (res.photos.other) w.push(['w.other', 1]); if (res.photos.nocard) w.push(['w.nocard', 1]); } $('more').closest('label').hidden = !done || count >= MAX;
+  if (res && done) { if (res.photos.other) w.push(['w.other', 1]); if (res.photos.nocard) w.push(['w.nocard', 1]); } if (res && done && res.poly && res.sym && !['auto', 'none'].includes(res.sym.ask) && res.sym.got === 'none') w.push(['w.sym', 1]); if (res && done && res.sym?.differs) w.push(['w.differs', 1]); $('shootMore').hidden = $('more').closest('label').hidden = !done || count >= MAX;
   $('warn').replaceChildren(...w.map(([k, bad]) => { const li = document.createElement('li'); li.textContent = t(k); if (bad) li.className = 'bad'; return li; })); draw();
 }
 const list = (id, a) => $(id).replaceChildren(...a.map(s => { const li = document.createElement('li'); li.textContent = s; return li; }));
@@ -258,7 +268,37 @@ async function download(filename, data, type) {
 const fname = () => (set.name || t('defName')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'box';
 
 /* ---------- Wiring ---------- */
-for (const i of ['cam', 'file', 'file2', 'more']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) open(f, i === 'more'); };
+for (const i of ['file', 'file2', 'more']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) open(f, i === 'more'); };
+/* Several shots in a row. The page's own camera takes them without leaving it; where that is not allowed, the phone's camera adds them one by one. */
+const shoot = { list: [], add: false, live: null, id: 0 };
+const room = () => (shoot.add ? MAX - count : MAX) - shoot.list.length;
+function tray() {
+  const n = shoot.list.length, hints = t('camHints'); $('camHint').textContent = room() <= 0 ? t('e.max') : hints[Math.min(n + (shoot.add ? count : 0), hints.length - 1)];
+  $('strip').replaceChildren(...shoot.list.map((s, i) => { const b = document.createElement('button'), im = document.createElement('img'), x = document.createElement('span'); b.type = 'button'; b.setAttribute('aria-label', t('camDel')(i + 1)); im.src = s.url; im.alt = ''; x.textContent = '×'; b.append(im, x); b.onclick = () => { URL.revokeObjectURL(s.url); shoot.list.splice(i, 1); tray(); }; return b; }));
+  $('camT').textContent = t(n ? 'camNext' : 'camOpen'); $('camL').hidden = !!shoot.live || room() <= 0; $('lib').closest('label').hidden = room() <= 0; $('live').hidden = !shoot.live; $('snap').disabled = room() <= 0; $('snap').setAttribute('aria-label', t('snap')); $('camOk').hidden = !n; $('camOk').textContent = t('camUse')(n); $('camOk').classList.toggle('p', n > 1 || !!shoot.live);
+}
+const keep = files => { for (const f of [...files].slice(0, Math.max(0, room()))) shoot.list.push({ file: f, url: URL.createObjectURL(f) }); tray(); };
+async function camera(add) {
+  shoot.list = []; shoot.add = add; shoot.live = null; const id = ++shoot.id; tray(); $('camera').showModal();
+  // Inside Claude, allowing the camera reloads the page: do not ask while a drawing is open.
+  if (!navigator.mediaDevices?.getUserMedia || (add && window.claude?.use && !set.camOk)) return;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } }); if (id !== shoot.id || !$('camera').open) return s.getTracks().forEach(k => k.stop());
+    const v = s.getVideoTracks()[0], { width: w = 0, height: h = 0 } = v.getSettings(); set.camOk = true; save(); if (Math.max(w, h) < 1900) return v.stop(); // too coarse to measure with: the phone's own camera is better
+    shoot.live = s; $('video').srcObject = s; tray();
+  } catch { /* not available or not allowed: the phone's camera stays */ }
+}
+const blobOf = c => new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.95));
+$('snap').onclick = async () => {
+  const v = $('video'), k = shoot.live?.getVideoTracks()[0], id = shoot.id; if (!k || !v.videoWidth) return; $('snap').disabled = true; let b = null;
+  if (window.ImageCapture) try { b = await Promise.race([new ImageCapture(k).takePhoto(), new Promise(ok => setTimeout(ok, 3000))]); } catch { /* use the video frame */ }
+  if (!b) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); b = await blobOf(c); }
+  if (b && id === shoot.id && $('camera').open) keep([b]); else tray();
+};
+$('camera').onclose = () => { shoot.id++; shoot.live?.getTracks().forEach(k => k.stop()); shoot.live = null; $('video').srcObject = null; shoot.list.forEach(s => URL.revokeObjectURL(s.url)); shoot.list = []; };
+$('camNo').onclick = () => $('camera').close(); $('camOk').onclick = () => { const f = shoot.list.map(s => s.file), add = shoot.add; $('camera').close(); if (f.length) open(f, add); };
+for (const i of ['cam', 'lib']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; keep(f); };
+$('shoot').onclick = () => camera(false); $('shootMore').onclick = () => camera(true); $('sym').onchange = e => symmetry(e.target.value);
 $('demo').onclick = async () => { busy('p.load'); try { open([await (await fetch(new URL('../assets/demo.jpg', import.meta.url))).blob()]); } catch { failed({ code: 'decode' }); } };
 for (const el of [$('drop'), $('stage')]) { el.ondragover = e => { e.preventDefault(); el.classList.add('over'); }; el.ondragleave = () => el.classList.remove('over'); el.ondrop = e => { e.preventDefault(); el.classList.remove('over'); const f = [...e.dataTransfer.files]; if (f.length) open(f); }; }
 document.querySelectorAll('[data-trace]').forEach(b => { b.onclick = () => trace(b.dataset.trace); });

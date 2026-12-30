@@ -79,7 +79,13 @@ K = np.array([[f, 0, w / 2], [0, f, hh / 2], [0, 0, 1]])
 H = K @ np.column_stack([R[:, 0], R[:, 1], T]) @ np.array([[1 / S, 0, -TW / 2], [0, 1 / S, -TH / 2], [0, 0, 1]])
 Hi = np.linalg.inv(H); u, v = np.meshgrid(np.arange(w) + .5, np.arange(hh) + .5); r = np.hypot(w, hh) / 2; du, dv = (u - w / 2) / r, (v - hh / 2) / r; k = 1 + 0.004 * (du**2 + dv**2)
 X = np.stack([du * k * r + w / 2, dv * k * r + hh / 2, np.ones_like(u)], -1) @ Hi.T
-ph = cv2.remap(im.astype(np.float32), (X[..., 0] / X[..., 2] - .5).astype(np.float32), (X[..., 1] / X[..., 2] - .5).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+PX, PY = X[..., 0] / X[..., 2], X[..., 1] / X[..., 2]
+if os.environ.get('LIFT'):  # flaps springing up, mm at the left, right, top and bottom edge: seen further from the point below the camera
+    hs = [float(v_) for v_ in os.environ['LIFT'].split(',')]; fx, fy = (C[0] + TW / 2) * S, (C[1] + TH / 2) * S; x_, y_ = PX, PY
+    for _ in range(6):
+        u_ = (x_ / S - ox - xs[4] / 2) / (xs[4] / 2); v_ = (y_ / S - oy - Ht / 2) / (Ht / 2); e_ = np.where(u_ < 0, hs[0], hs[1]) * np.clip(np.abs(u_), 0, 1.05) ** 2 + np.where(v_ < 0, hs[2], hs[3]) * np.clip(np.abs(v_), 0, 1.05) ** 2; k_ = 1 - e_ / abs(C[2]); x_ = fx + (PX - fx) * k_; y_ = fy + (PY - fy) * k_
+    PX, PY = x_, y_
+ph = cv2.remap(im.astype(np.float32), (PX - .5).astype(np.float32), (PY - .5).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 ph = cv2.GaussianBlur(ph, (0, 0), 0.9); ph *= (1 - 0.25 * (du**2 + dv**2))[..., None] * (1 + 0.12 * du)[..., None]; ph += rng.normal(0, 3, ph.shape)
 cv2.imwrite(out, np.clip(ph, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 88])
 print(json.dumps(dict(tilt=float(np.degrees(np.arccos(R[2, 2]))), w=xs[4], h=Ht, poly=[[float(x), float(y)] for x, y in P], corners=len(BP) if TRAY else len(P), holes=[[[float(x), float(y)] for x, y in b_] for b_ in HOLES])))

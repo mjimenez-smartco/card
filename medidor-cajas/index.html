@@ -13,16 +13,17 @@
 <div class="left">
 <section class="card start" id="drop">
 <h2 data-t="photoH"></h2><ol id="tips"></ol>
-<div class="acts"><label class="b p"><span data-t="take"></span><input type="file" id="cam" accept="image/*" capture="environment"></label><label class="b"><span data-t="pick"></span><input type="file" id="file" accept="image/*" multiple></label><button class="b" id="demo" data-t="demo"></button></div>
+<div class="acts"><button class="b p touch" id="shoot" type="button" data-t="take"></button><label class="b"><span data-t="pick"></span><input type="file" id="file" accept="image/*" multiple></label><button class="b" id="demo" data-t="demo"></button></div>
 <p class="note"><span class="fine" data-t="drop"></span> <span data-t="demoNote"></span></p></section>
 <p class="msg" id="msg" role="status" hidden></p>
 <section class="card stage" id="stage">
 <div class="pill" id="trace" role="group" hidden><button type="button" data-trace="outline" data-t="traceOut"></button><button type="button" data-trace="both" data-t="traceBoth"></button><button type="button" data-trace="all" data-t="traceAll"></button></div>
+<div class="symm" id="symm" hidden><label for="sym" data-t="sym"></label><button type="button" class="tip" data-tip="symTip" aria-label="Info">i</button><select id="sym"><option value="auto"></option><option value="xy" data-t="symXY"></option><option value="x" data-t="symX"></option><option value="y" data-t="symY"></option><option value="none" data-t="symNone"></option></select></div>
 <div class="tools" role="toolbar" id="tools"></div>
 <p class="hint" id="hint"></p>
 <div class="cv"><canvas id="cv" tabindex="0"></canvas><canvas id="loupe" width="150" height="150" hidden></canvas><div id="busy" hidden><i></i><span id="busyT" role="status"></span></div></div>
 <div class="foot"><span class="lg"><i class="cut"></i><span data-t="legendCut"></span></span><span class="lg"><i class="crease"></i><span data-t="legendCrease"></span></span>
-<button class="b p" id="useCorners" data-t="useCorners" hidden></button><label class="b sm" hidden><span data-t="more"></span><input type="file" id="more" accept="image/*" multiple></label><label class="b sm"><span data-t="other"></span><input type="file" id="file2" accept="image/*" multiple></label></div>
+<button class="b p" id="useCorners" data-t="useCorners" hidden></button><button class="b sm touch" id="shootMore" type="button" data-t="more" hidden></button><label class="b sm fine" hidden><span data-t="more"></span><input type="file" id="more" accept="image/*" multiple></label><label class="b sm"><span data-t="other"></span><input type="file" id="file2" accept="image/*" multiple></label></div>
 <details id="check" hidden><summary id="checkH"></summary><ul id="checks"></ul></details>
 <ul id="warn"></ul>
 </section></div>
@@ -30,7 +31,7 @@
 <section class="card done"><h2 data-t="resH"></h2><div class="big" id="big"></div><p class="k" id="est"></p>
 <label class="f"><span data-t="name"></span><input id="name" type="text" maxlength="80" autocomplete="off"></label>
 <div class="row"><label class="f"><span data-t="units"></span><select id="units"><option value="mm">mm</option><option value="in">in</option></select></label>
-<label class="f"><span data-t="round"></span><select id="round"><option value="0" data-t="none"></option><option value="0.5">0.5 mm</option><option value="1">1 mm</option></select></label></div>
+<label class="f"><span data-t="round"></span><select id="round"><option value="0" data-t="none"></option><option value="0.5">0.5 mm</option><option value="1" selected>1 mm</option></select></label></div>
 <label class="f"><span class="lt"><span data-t="flute"></span><button type="button" class="tip" data-tip="fluteTip" aria-label="Info">i</button></span><select id="flute"><option value="" data-t="fluteNone"></option><option value="B">B</option><option value="C">C</option><option value="E">E</option><option value="BC" data-t="fluteBC"></option><option value="EB" data-t="fluteEB"></option></select></label>
 <details class="how"><summary data-t="fluteHow"></summary><ol id="fluteSteps"></ol><label class="f"><span data-t="count"></span><input id="count" type="number" inputmode="numeric" min="1" step="1"></label><p class="note" id="countMsg" role="status"></p></details>
 <label class="chk"><input type="checkbox" id="dims"><span data-t="dims"></span></label>
@@ -56,5 +57,9 @@
 <label class="f"><span data-t="real"></span><span class="unit"><input id="real2" type="number" inputmode="decimal" step="any" min="0"><span class="u"></span></span></label>
 <p class="note bad" id="askMsg" role="alert"></p>
 <div class="acts"><button class="b p" id="askOk" type="button" data-t="askOk"></button><button class="b" id="askSkip" type="button" data-t="askSkip"></button><button class="b" id="askNo" type="button" data-t="cancel"></button></div></form></dialog>
+<dialog id="camera" aria-labelledby="camH"><h2 id="camH" data-t="camH"></h2><p class="k" id="camHint" role="status"></p>
+<div class="live" id="live" hidden><video id="video" playsinline muted autoplay></video><button type="button" id="snap" data-l="snap"></button></div>
+<div id="strip"></div>
+<div class="acts"><label class="b p" id="camL"><span id="camT"></span><input type="file" id="cam" accept="image/*" capture="environment"></label><label class="b"><span data-t="camLib"></span><input type="file" id="lib" accept="image/*" multiple></label><button class="b" id="camOk" type="button"></button><button class="b" id="camNo" type="button" data-t="cancel"></button></div></dialog>
 <div id="pop" role="tooltip" hidden></div>
 <script type="module" src="js/app.js"></script></body></html>

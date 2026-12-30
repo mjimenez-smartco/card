@@ -1,7 +1,8 @@
 // Photo -> outline in millimetres.
 import { CARD, FRAME } from './card.js';
-import { solveCamera, solveTogether, solveLinear, lowerPlane, cameraTilt } from './solve.js';
+import { solveCamera, solveTogether, solveLinear, lowerPlane, cameraTilt, foot, rise } from './solve.js';
 import { fitPath, fitHole, flatten, resample, smooth } from './shape.js';
+import { symmetric, symmetricHoles } from './symmetry.js';
 import { toGray, detectCards, segment, blurAt, edgeAt } from './vision.js';
 
 export function simplify(P, eps) {
@@ -74,9 +75,10 @@ function look(img, opts, picks, progress) {
     const x = CARD.w / 2, y = CARD.h / 2, [w, h] = size;
     return { img: c.img, free: true, ref: c.ref.map((p, i) => i < 4 ? [x + Math.sign(p[0] - x) * w / 2, y + Math.sign(p[1] - y) * h / 2] : p) };
   });
-  let sol = solveCamera(img.width, img.height, cards);
+  const F = opts.exif, r = Math.max(img.width, img.height) / Math.min(img.width, img.height), whole = [4 / 3, 3 / 2, 16 / 9].some(v => Math.abs(r / v - 1) < 0.01); // a cropped photo no longer tells where the lens pointed
+  const prior = { f35: F, known: F && whole, slack: opts.frame ? 0.002 : 0.004 }; let sol = solveCamera(img.width, img.height, cards, [], null, 0, prior);
   progress('outline');
-  const seg = segment(img, found, opts.tolerance || null, { ...opts, picks }), out = { img, cards: found, refs: cards, blur: img.blur, seg };
+  const seg = segment(img, found, opts.tolerance || null, { ...opts, picks }), out = { img, cards: found, refs: cards, prior, blur: img.blur, seg };
   if (!seg || seg.contour.length < 40) return { ...out, solve: sol, theta: sol.theta, E: null };
   let E = null, squared = false;
   for (const gate of opts.square === false ? [0] : [10, 4, 2, 1.2]) {
@@ -84,7 +86,7 @@ function look(img, opts, picks, progress) {
     if (!gate) break;
     const th = mainAngle(E), use = E.filter(e => e.pts.length > 7 && e.L > 25 && Math.abs(wrap90(e.ang - th)) < gate * deg);
     const run = use.filter(e => e.L > 0.12 * Math.max(...use.map(u => u.L)));
-    if (run.length > 3) squared = true, sol = solveCamera(img.width, img.height, cards, run.map(e => ({ pts: e.pts, axis: Math.abs(Math.cos(e.ang - th)) > 0.7 ? 0 : 1 })), sol.cam, th);
+    if (run.length > 3) squared = true, sol = solveCamera(img.width, img.height, cards, run.map(e => ({ pts: e.pts, axis: Math.abs(Math.cos(e.ang - th)) > 0.7 ? 0 : 1 })), sol.cam, th, prior);
     progress('refine');
   }
   E = outline(img, sol.cam, seg.contour); E.forEach(e => { e.pts = sampleEdge(img, sol.cam, e.a, e.b); });
@@ -124,13 +126,14 @@ const trust = (v, f35) => { const c = v.cards[0].img, px = Math.hypot(c[1][0] - 
 /**
  * imgs: one photo or several of the same sheet. opts: frame = [w, h] measured black frame; thickness = card thickness, mm; f35 = focal length (35 mm terms), one or one per photo; square = the sheet has square corners;
  * tolerance = colour tolerance (null = automatic); cards = manual cards for the first photo; auto = false skips the floor check;
+ * sym = 'auto' | 'xy' | 'x' | 'y' | 'none' (default): which halves of the sheet must match, see symmetry.js;
  * picks = [{ x, y, keep }] (one photo) or [{ pts: [[x, y] | null per photo], keep }]: points whose colour the user added to or took off the sheet; shown = photo to use as the base.
  */
 export function measure(imgs, opts = {}, progress = () => {}) {
   imgs = Array.isArray(imgs) ? imgs : [imgs]; const f35 = i => (Array.isArray(opts.f35) ? opts.f35[i] : opts.f35) || 26, skipped = [], views = [];
   imgs.forEach((img, i) => {
     progress('card', i); const picks = (opts.picks || []).map(p => p.pts ? p.pts[i] && { x: p.pts[i][0], y: p.pts[i][1], keep: p.keep } : i === 0 && p).filter(Boolean);
-    const v = look(img, { ...opts, cards: i === 0 ? opts.cards : null }, picks, s => progress(s, i)); if (v.error) skipped.push({ i, why: v.error }); else views.push({ ...v, i, angle: upright(img, v.solve.cam, v.theta) });
+    const v = look(img, { ...opts, exif: Array.isArray(opts.f35) ? opts.f35[i] : opts.f35, cards: i === 0 ? opts.cards : null }, picks, s => progress(s, i)); if (v.error) skipped.push({ i, why: v.error }); else views.push({ ...v, i, angle: upright(img, v.solve.cam, v.theta) });
   });
   if (!views.length) return { error: 'nocard' };
   const best = views.find(v => v.i === opts.shown && v.E) || views.reduce((a, b) => trust(b, f35(b.i)) > trust(a, f35(a.i)) ? b : a); let set = [best];
@@ -139,7 +142,7 @@ export function measure(imgs, opts = {}, progress = () => {}) {
     progress('join'); R = resample(best.seg.contour.map(p => turn(best.angle, best.solve.cam.toMM(...p))), 3); best.go = p => p; best.th = best.angle; best.off = [0, 0];
     for (const v of views) if (v !== best) { const a = v.E && align(v, R, best); if (!a) { skipped.push({ i: v.i, why: 'other' }); continue; } v.go = a.go; v.th = a.th; const c = turn(a.th, v.solve.cam.toMM(v.img.width / 2, v.img.height / 2)), d = a.go(c); v.off = [d[0] - c[0], d[1] - c[1]]; set.push(v); }
   }
-  let sol = set.map(v => ({ ...v.solve, theta: v.th ?? v.angle, shift: [0, 0] }));
+  let box = null, sol = set.map(v => ({ ...v.solve, theta: v.th ?? v.angle, shift: [0, 0] }));
   if (set.length > 1) {
     // The same edge seen in several photos: same direction, same side, nearly the same place.
     const G = []; for (const v of set) v.lines = v.E.filter(e => e.pts.length > 7 && e.L > 18).map(e => {
@@ -147,24 +150,36 @@ export function measure(imgs, opts = {}, progress = () => {}) {
       const way = Math.sign(d[axis]), at = (a[1 - axis] + b[1 - axis]) / 2, lo = Math.min(a[axis], b[axis]), hi = Math.max(a[axis], b[axis]); let g = G.findIndex(q => q.axis === axis && q.way === way && Math.abs(q.at - at) < 3.5 && Math.min(q.hi, hi) - Math.max(q.lo, lo) > 0.5 * Math.min(q.hi - q.lo, hi - lo));
       if (g < 0) { g = G.length; G.push({ axis, way, at, lo, hi }); } return { pts: e.pts, axis, g };
     }).filter(Boolean);
-    if (G.length > 3) sol = solveTogether(set.map(v => ({ W: v.img.width, H: v.img.height, cards: v.refs, cam: v.solve.cam, theta: v.th, shift: v.off, edges: v.lines })), G.length, 0.25 + 0.0012 * Math.max(size(R).w, size(R).h));
+    const b = size(R); box = { cx: b.x0 + b.w / 2, cy: b.y0 + b.h / 2, hw: b.w / 2, hh: b.h / 2 };
+    if (G.length > 3) sol = solveTogether(set.map(v => ({ W: v.img.width, H: v.img.height, cards: v.refs, prior: v.prior, cam: v.solve.cam, theta: v.th, shift: v.off, edges: v.lines })), G.length, 0.25 + 0.0012 * Math.max(size(R).w, size(R).h), box);
   }
-  set.forEach((v, n) => { const s = sol[n], l = lowerPlane(s.cam, opts.thickness ?? 0, f35(v.i)), q = 1 + (opts.thickness ?? 0) / l.Z; v.fin = { ...s, cam: l.cam, height: l.Z }; const sh = s.shift.map(x => x * q); v.mm = (x, y) => { const p = turn(s.theta, l.cam.toMM(x, y)); return [p[0] + sh[0], p[1] + sh[1]]; }; v.px = (X, Y) => l.cam.toPx(...turn(-s.theta, [X - sh[0], Y - sh[1]])); });
+  set.forEach((v, n) => { const s = sol[n], l = lowerPlane(s.cam, opts.thickness ?? 0, f35(v.i)), q = 1 + (opts.thickness ?? 0) / l.Z; v.fin = { ...s, cam: l.cam, height: l.Z }; const sh = s.shift.map(x => x * q); const at = (x, y) => { const p = turn(s.theta, [x, y]); return [p[0] + sh[0], p[1] + sh[1]]; }, h = s.lift, u = h && foot(l.cam, f35(v.i)), F = h && at(u.x, u.y);
+    // A raised spot is seen further from the point below the camera than it is.
+    v.mm = (x, y) => { const p = at(...l.cam.toMM(x, y)); if (!h) return p; const k = rise(h, box, ...p) / u.Z; return [p[0] - (p[0] - F[0]) * k, p[1] - (p[1] - F[1]) * k]; };
+    v.px = (X, Y) => { if (h) { const x = X, y = Y; for (let i = 0; i < 4; i++) { const k = 1 / (1 - rise(h, box, X, Y) / u.Z); X = F[0] + (x - F[0]) * k; Y = F[1] + (y - F[1]) * k; } } return l.cam.toPx(...turn(-s.theta, [X - sh[0], Y - sh[1]])); };
+  });
 
-  let poly = null, holes = [], fit = 0, o = best.mm(best.img.width / 2, best.img.height / 2).map((v, i) => v - [300, 200][i]); const snap = opts.square !== false;
+  const snap = opts.square !== false, start = best.mm(best.img.width / 2, best.img.height / 2).map((v, i) => v - [300, 200][i]); let rim = null, cuts = [];
   if (best.E) {
     progress('shape'); for (const v of set) { v.rim = trueEdge(v.img, v.seg.contour, v.seg.step).map(q => v.mm(...q.p)); v.cuts = v.seg.holes.map(c => trueEdge(v.img, c, v.seg.step).map(q => v.mm(...q.p))); }
-    const rim = merge(best.rim, set.filter(v => v !== best).map(v => v.rim)), f = fitPath(rim, { snap }); poly = f.pts; fit = f.rms;
+    rim = merge(best.rim, set.filter(v => v !== best).map(v => v.rim));
     const H = []; for (const v of set) for (const c of v.cuts) { const s = size(c), m = [s.x0 + s.w / 2, s.y0 + s.h / 2], g = H.find(h => !h.from.includes(v) && Math.hypot(h.m[0] - m[0], h.m[1] - m[1]) < 6 && Math.abs(h.s.w - s.w) < 8 && Math.abs(h.s.h - s.h) < 8); if (g) { g.all.push(c); g.from.push(v); } else H.push({ m, s, all: [c], from: [v] }); }
     H.sort((a, b) => b.all.length - a.all.length); const over = (a, b) => Math.min(a.x0 + a.w, b.x0 + b.w) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y0 + a.h, b.y0 + b.h) - Math.max(a.y0, b.y0) > 1;
-    holes = tidyHoles(H.filter((h, i) => h.all.length * 2 >= set.length && !H.slice(0, i).some(q => over(q.s, h.s) && q.s.w * q.s.h >= h.s.w * h.s.h * 0.5)).map(h => fitHole(merge(h.all[0], h.all.slice(1)))));
-    const s = size(poly); o = [s.x0, s.y0]; const move = p => [p[0] - o[0], p[1] - o[1], ...(p[2] ? [p[2]] : [])]; poly = poly.map(move); holes = holes.map(h => h.c ? { ...h, c: move(h.c) } : { ...h, pts: h.pts.map(move) });
+    cuts = H.filter((h, i) => h.all.length * 2 >= set.length && !H.slice(0, i).some(q => over(q.s, h.s) && q.s.w * q.s.h >= h.s.w * h.s.h * 0.5)).map(h => merge(h.all[0], h.all.slice(1)));
   }
+  /** The drawing with the symmetry asked for. Calling it again with another one needs no new look at the photos. */
+  const draw = sym => {
+    let poly = null, holes = [], o = start, f = null; if (rim) {
+    f = symmetric(rim, sym, B => fitPath(B, { snap }), merge); poly = f.pts; holes = symmetricHoles(tidyHoles(cuts.map(c => fitHole(c))), f.mode, f.axes, sym !== 'auto');
+    const s = size(poly); o = [s.x0, s.y0]; const move = p => [p[0] - o[0], p[1] - o[1], ...(p[2] ? [p[2]] : [])]; poly = poly.map(move); holes = holes.map(h => h.c ? { ...h, c: move(h.c) } : { ...h, pts: h.pts.map(move) });
+    }
   const own = v => ({ toMM: (x, y) => { const p = v.mm(x, y); return [p[0] - o[0], p[1] - o[1]]; }, toPx: (X, Y) => v.px(X + o[0], Y + o[1]) });
   return {
-    img: best.img, shown: best.i, used: set.map(v => v.i).sort((a, b) => a - b), skipped, cards: best.cards, blur: best.blur, seg: best.seg, solve: best.fin, opts, f35: f35(best.i), poly, holes, fit, ...own(best), angle: best.fin.theta,
+    img: best.img, shown: best.i, used: set.map(v => v.i).sort((a, b) => a - b), skipped, cards: best.cards, blur: best.blur, seg: best.seg, solve: best.fin, opts: { ...opts, sym }, f35: f35(best.i), poly, holes, fit: f?.rms || 0, sym: { ask: sym, got: f?.mode || 'none', match: f?.match, differs: !!f?.differs }, redraw: draw, lift: sol[0].lift || null, ...own(best), angle: best.fin.theta,
     toPxAll: (X, Y) => { const r = imgs.map(() => null); for (const v of set) r[v.i] = v.px(X + o[0], Y + o[1]); return r; }, scale: best.fin.cam.mmPerPx(best.img.width / 2, best.img.height / 2),
   };
+  };
+  return draw(opts.sym || 'none');
 }
 
 /** One boundary from several photos: the first one's, moved at every point to the middle of what all of them saw. */
@@ -197,7 +212,9 @@ export function uncertainty(m, W, H) {
   const tol = m.opts.frame ? 0.1 : 0.25;
   // Blur shifts every edge, the card's included; the factor comes from blurred test photos.
   const soft = Math.max(0, m.blur - 1.5) * m.scale * 4;
-  const one = (a, b, L, ang) => 2 * Math.hypot(soft, m.solve.sigma(m.toPx(...a), m.toPx(...b)), 0.3, tol / 1.5 * L * Math.hypot(Math.cos(ang) / FRAME.w, Math.sin(ang) / FRAME.h));
+  // Flaps that spring up a few millimetres look larger from above. One photo cannot tell; several from different places correct most of it.
+  const up = (m.used.length > 1 ? 1.5 : 6) / m.solve.height / 2;
+  const one = (a, b, L, ang) => 2 * Math.hypot(soft, L * up, m.solve.sigma(m.toPx(...a), m.toPx(...b)), 0.3, tol / 1.5 * L * Math.hypot(Math.cos(ang) / FRAME.w, Math.sin(ang) / FRAME.h));
   return [one([0, H / 2], [W, H / 2], W, m.angle), one([W / 2, 0], [W / 2, H], H, m.angle + Math.PI / 2)];
 }
 
@@ -213,6 +230,7 @@ export function checkPhoto(img, m) {
   const px = Math.max(...m.cards.map(k => Math.hypot(k.img[1][0] - k.img[0][0], k.img[1][1] - k.img[0][1]))); let off = 0;
   if (one && m.poly) { const s = size(m.poly), q = m.cards[0].img.slice(0, 4).map(p => m.toMM(...p)), a = q.reduce((t, p) => [t[0] + p[0] / 4, t[1] + p[1] / 4], [0, 0]); off = Math.hypot(a[0] - s.w / 2, a[1] - s.h / 2) / Math.hypot(s.w, s.h) * 2; }
   out.push(px < 130 ? { id: 'small', level: px < 80 ? 2 : 1, value: px } : off > 0.6 ? { id: 'corner', level: 1, value: off } : { id: 'card', level: 0, value: px });
+  const h = Math.max(0, ...(m.lift || [])); if (m.poly) out.push(m.used.length < 2 ? { id: 'one', level: 1, value: 1 } : { id: 'flat', level: h > 12 ? 2 : h > 5 ? 1 : 0, value: h });
   const blur = img.blur; out.push({ id: 'sharp', level: blur > 3 ? 2 : blur > 2.2 ? 1 : 0, value: blur });
   return out;
 }

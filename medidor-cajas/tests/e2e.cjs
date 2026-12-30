@@ -14,7 +14,7 @@ const size = async p => (await p.textContent('#big')).replace(/,/g, '').match(/[
     return { p, c, errs };
   };
   const [A, B] = await Promise.all([run('desktop-light', { viewport: { width: 1280, height: 900 }, locale: 'es-MX' }, 'light'), run('phone-dark', { ...devices['iPhone 13'], defaultBrowserType: undefined, locale: 'en-US' }, 'dark')]);
-  assert.equal(await A.p.locator('#checks li').count(), 4); console.log(await A.p.locator('#check').innerText());
+  assert.equal(await A.p.locator('#checks li').count(), 5); console.log(await A.p.locator('#check').innerText());
   const { p, errs } = A, grab = async (sel) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click(sel)]); return fs.readFileSync(await d.path(), 'latin1'); };
   await p.click('#dxf'); await p.waitForSelector('#ask[open]'); assert.equal(await p.inputValue('#what2'), 'w'); await shot(p, 'desktop-ask');
   await p.click('#askOk'); assert(await p.textContent('#askMsg')); await p.fill('#real2', '103.2'); await p.click('#askOk'); assert(/10/.test(await p.textContent('#askMsg')), 'cm typed as mm must be refused');

@@ -223,12 +223,27 @@ function fewer(P, Q, lim) {
   return P;
 }
 
+/** Takes out what the points do not support: arcs that loop away from them, and tiny corners where the drawing crosses itself. */
+export function honest(P, Q) {
+  const far = L => Math.max(...L.map(p => toPath(Q, p)));
+  P.forEach((a, i) => { if (!a[2]) return; const b = P[(i + 1) % P.length], arc = far(flatten([a, b], false)); if (arc > 3 && far([0, 1, 2, 3, 4].map(t => [a[0] + (b[0] - a[0]) * t / 4, a[1] + (b[1] - a[1]) * t / 4])) < arc) a[2] = 0; });
+  for (let again = true; again && P.length > 5;) {
+    again = false; const n = P.length;
+    for (let i = 0; i < n && !again; i++) for (const m of [2, 3]) { // piece i crosses the one m further on: go straight through the crossing
+      const [a, b, c, d] = [P[i], P[(i + 1) % n], P[(i + m) % n], P[(i + m + 1) % n]]; if (a[2] || c[2] || n < m + 3) continue; const u = sub(b, a), v = sub(d, c), k = cross(u, v); if (Math.abs(k) < 1e-9) continue;
+      const t = cross(sub(c, a), v) / k, w = cross(sub(c, a), u) / k; if (t <= 0 || t >= 1 || w <= 0 || w >= 1) continue; const x = [a[0] + u[0] * t, a[1] + u[1] * t, 0], gone = new Set(Array.from({ length: m }, (_, q) => P[(i + 1 + q) % n])); if ([...gone].some(p => dist(p, x) > 25)) continue;
+      P[(i + 1) % n] = x; gone.delete(b); P = P.filter(p => !gone.has(p)); again = true; break;
+    }
+  }
+  return P;
+}
+
 /** Closed boundary -> { pts, rms, worst } with as few lines and arcs as describe it. */
 export function fitPath(B, { snap = true } = {}) {
   const per = B.reduce((s, p, i) => s + dist(p, B[(i + 1) % B.length]), 0), step = Math.max(0.5, Math.min(1.2, per / 600)), Q = resample(B, step);
   let F = split(Q, step).map(refit); F = clean(F).map(e => e.square ? e : refit(e)); F = clean(F).map(e => e.square ? e : refit(e));
   F = rounded(F);
-  const go = s => { const G = F.map(e => ({ ...e })); if (s) regular(G); const pts = thin(fewer(thin(assemble(G)), Q, 1.8)), f = flatten(pts), D = Q.map(p => toPath(f, p)); return { pts, rms: Math.sqrt(D.reduce((a, d) => a + d * d, 0) / D.length), worst: pct(D, 0.985) }; };
+  const go = s => { const G = F.map(e => ({ ...e })); if (s) regular(G); const pts = thin(honest(thin(fewer(thin(honest(assemble(G), Q)), Q, 1.8)), Q)), f = flatten(pts), D = Q.map(p => toPath(f, p)); return { pts, rms: Math.sqrt(D.reduce((a, d) => a + d * d, 0) / D.length), worst: pct(D, 0.985) }; };
   const a = go(snap); if (!snap || a.worst < 3.2) return a; const b = go(false); return b.worst < a.worst - 0.5 ? b : a;
 }
 
