@@ -1,61 +1,55 @@
 <!DOCTYPE html>
 <html lang="es-MX"><head><meta charset="utf-8"><title>Medidor de cajas</title>
-<meta name="claude:search" content="Tool that measures a flat, unfolded cardboard box from one photo. The person lays a credit-card-sized reference card on the box, uploads the picture, edits the detected cut and crease lines over a top-down view, and downloads a real-size DXF or SVG. Also provides the card as STL and PDF. Dieline or blank measuring app, in Spanish and English.">
+<meta name="claude:search" content="Herramienta que mide una caja de cartón extendida a partir de una o varias fotos. La persona pone una tarjeta de referencia sobre la caja, toma las fotos, revisa el contorno detectado y descarga un DXF o SVG a tamaño real. Tool that measures a flat cardboard box from photos and exports a real-size DXF. Dieline or blank measuring app, in Spanish.">
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"></head>
 <body>
 <header class="top"><div class="wrap brand">
 <img src="assets/logo-smartco.webp" alt="SmartCo Packaging" width="553" height="140">
-<div class="ttl"><h1 data-t="title"></h1><p data-t="sub"></p></div>
-<div class="pill" role="group" aria-label="Idioma / Language"><button data-lang="es">ES</button><button data-lang="en">EN</button></div>
-<div class="pill" role="group" aria-label="Tema / Theme"><button data-th="light" data-t="light"></button><button data-th="dark" data-t="dark"></button></div>
+<h1 data-t="title"></h1>
+<button type="button" class="hb" id="cardB" aria-label="Tarjeta" title="Tarjeta de referencia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM7 9h5v6H7z"/></svg><span data-t="cardB"></span></button>
+<div class="pill" role="group" aria-label="Tema"><button type="button" data-th="light" aria-label="Claro" title="Claro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg></button><button type="button" data-th="dark" aria-label="Oscuro" title="Oscuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z"/></svg></button></div>
 </div></header>
-<main class="wrap" id="app" data-stage="start">
-<div class="left">
-<section class="card start" id="drop">
-<h2 data-t="photoH"></h2><ol id="tips"></ol>
-<div class="acts"><button class="b p touch" id="shoot" type="button" data-t="take"></button><label class="b"><span data-t="pick"></span><input type="file" id="file" accept="image/*" multiple></label><button class="b" id="demo" data-t="demo"></button></div>
-<p class="note"><span class="fine" data-t="drop"></span> <span data-t="demoNote"></span></p></section>
+<main class="wrap" id="app" data-stage="start" data-step="1">
+<nav class="steps" aria-label="Pasos"><button type="button" data-go="1"><i>1</i><span data-t="s1"></span></button><button type="button" data-go="2"><i>2</i><span data-t="s2"></span></button><button type="button" data-go="3"><i>3</i><span data-t="s3"></span></button></nav>
 <p class="msg" id="msg" role="status" hidden></p>
+<section class="card start" id="drop">
+<ol id="tips"></ol>
+<div class="acts"><button class="b p touch" id="shoot" type="button" data-t="take"></button><label class="b" id="fileL"><span data-t="pick"></span><input type="file" id="file" accept="image/*" multiple></label><button class="lk" id="demo" type="button" data-t="demo"></button></div></section>
 <section class="card stage" id="stage">
-<div class="pill" id="trace" role="group" hidden><button type="button" data-trace="outline" data-t="traceOut"></button><button type="button" data-trace="both" data-t="traceBoth"></button><button type="button" data-trace="all" data-t="traceAll"></button></div>
-<div class="symm" id="symm" hidden><label for="sym" data-t="sym"></label><button type="button" class="tip" data-tip="symTip" aria-label="Info">i</button><select id="sym"><option value="auto"></option><option value="xy" data-t="symXY"></option><option value="x" data-t="symX"></option><option value="y" data-t="symY"></option><option value="none" data-t="symNone"></option></select></div>
-<div class="tools" role="toolbar" id="tools"></div>
-<p class="hint" id="hint"></p>
-<div class="cv"><canvas id="cv" tabindex="0"></canvas><canvas id="loupe" width="150" height="150" hidden></canvas><div id="busy" hidden><i></i><span id="busyT" role="status"></span></div></div>
-<div class="foot"><label class="chk" id="photoL" hidden><input type="checkbox" id="showPhoto" checked><span data-t="showPhoto"></span></label><span class="lg"><i class="cut"></i><span data-t="legendCut"></span></span><span class="lg"><i class="crease"></i><span data-t="legendCrease"></span></span>
-<button class="b p" id="useCorners" data-t="useCorners" hidden></button><button class="b sm touch" id="shootMore" type="button" data-t="more" hidden></button><label class="b sm fine" hidden><span data-t="more"></span><input type="file" id="more" accept="image/*" multiple></label><label class="b sm"><span data-t="other"></span><input type="file" id="file2" accept="image/*" multiple></label></div>
-<details id="check" hidden><summary id="checkH"></summary><ul id="checks"></ul></details>
-<ul id="warn"></ul>
-</section></div>
-<div class="right">
-<section class="card done"><h2 data-t="resH"></h2><div class="big" id="big"></div><p class="k" id="est"></p>
+<div class="row1 edit" id="views" hidden><div class="pill" id="trace" role="group" aria-label="Qué dibujar"><button type="button" data-trace="outline" data-t="traceOut"></button><button type="button" data-trace="both" data-t="traceBoth"></button><button type="button" data-trace="all" data-t="traceAll"></button></div>
+<select id="sym" aria-label="Simetría"><option value="auto"></option><option value="xy" data-t="symXY"></option><option value="x" data-t="symX"></option><option value="y" data-t="symY"></option><option value="none" data-t="symNone"></option></select><button type="button" class="tip" data-tip="viewTip" aria-label="Ayuda"></button></div>
+<div class="tools edit" role="toolbar" aria-label="Herramientas" id="tools"></div>
+<div class="cv"><canvas id="cv" tabindex="0"></canvas><canvas id="loupe" width="150" height="150" hidden></canvas><p class="hint" id="hint" role="status" hidden></p><label class="photo" id="photoL" hidden><input type="checkbox" id="showPhoto" checked><span data-t="showPhoto"></span></label><div id="busy" hidden><i></i><span id="busyT" role="status"></span></div></div>
+<ul id="warn" class="edit"></ul>
+<div class="bar edit"><details id="check" hidden><summary id="checkH"></summary><ul id="checks"></ul></details>
+<button class="b p" id="useCorners" type="button" data-t="useCorners" hidden></button><button class="b touch" id="shootMore" type="button" data-t="more" hidden></button><label class="b fine" hidden><span data-t="more"></span><input type="file" id="more" accept="image/*" multiple></label><button class="b p" id="next" type="button" data-t="next" hidden></button></div>
+</section>
+<section class="card out">
+<div class="total"><div class="big" id="big"></div><button type="button" class="tip" data-from="est" aria-label="Error estimado"></button><span id="est" hidden></span></div>
 <label class="f"><span data-t="name"></span><input id="name" type="text" maxlength="80" autocomplete="off"></label>
 <div class="row"><label class="f"><span data-t="units"></span><select id="units"><option value="mm">mm</option><option value="in">in</option></select></label>
-<label class="f"><span data-t="round"></span><select id="round"><option value="0" data-t="none"></option><option value="0.5">0.5 mm</option><option value="1" selected>1 mm</option></select></label></div>
-<label class="f"><span class="lt"><span data-t="flute"></span><button type="button" class="tip" data-tip="fluteTip" aria-label="Info">i</button></span><select id="flute"><option value="" data-t="fluteNone"></option><option value="B">B</option><option value="C">C</option><option value="E">E</option><option value="BC" data-t="fluteBC"></option><option value="EB" data-t="fluteEB"></option></select></label>
-<details class="how"><summary data-t="fluteHow"></summary><ol id="fluteSteps"></ol><label class="f"><span data-t="count"></span><input id="count" type="number" inputmode="numeric" min="1" step="1"></label><p class="note" id="countMsg" role="status"></p></details>
+<label class="f"><span data-t="round"></span><select id="round"><option value="0" data-t="none"></option><option value="0.5">0.5 mm</option><option value="1" selected>1 mm</option></select></label>
+<div class="f"><span class="lt"><label for="flute" data-t="flute"></label><button type="button" class="tip" data-tip="fluteTip" aria-label="Ayuda"></button></span><select id="flute"><option value="" data-t="fluteNone"></option><option value="B">B</option><option value="C">C</option><option value="E">E</option><option value="BC">BC</option><option value="EB">EB</option></select></div></div>
 <label class="chk"><input type="checkbox" id="dims"><span data-t="dims"></span></label>
-<div class="acts"><button class="b p" id="dxf" data-t="dxf"></button><button class="b" id="svg" data-t="svg"></button><button class="b" id="copy" data-t="copy"></button><button class="b" id="clear" data-t="clear"></button></div>
+<div class="acts end"><button class="b p" id="dxf" type="button" data-t="dxf"></button><button class="b" id="svg" type="button" data-t="svg"></button><button class="b" id="copy" type="button" data-t="copy"></button><button class="b" id="clear" type="button" data-t="clear"></button></div>
 <p class="note" id="saved" role="status"></p></section>
-<details class="card done"><summary data-t="optH"></summary>
-<div class="chk"><label><input type="checkbox" id="square" checked><span data-t="square"></span></label><button type="button" class="tip" data-tip="squareTip" aria-label="Info">i</button></div>
-<div class="f"><span class="lt"><label for="tol" data-t="tol"></label><button type="button" class="tip" data-tip="tolTip" aria-label="Info">i</button><output id="tolV"></output></span><input type="range" id="tol" min="4" max="60" step="1"></div>
-<div class="acts"><button class="b" id="redo" data-t="redo"></button></div><p class="note" data-t="redoNote"></p>
-<h3 data-t="setCard"></h3>
-<label class="f"><span data-t="kind"></span><select id="thick"><option value="1" data-t="kind3d"></option><option value="0" data-t="kindPaper"></option></select></label>
-<p class="k fr" id="frameP"></p>
-<div class="row"><label class="f"><span class="lt"><span data-t="cardW"></span><button type="button" class="tip" data-tip="cardTip" aria-label="Info">i</button></span><span class="unit"><input id="fw" type="number" inputmode="decimal" step="0.01"><span>mm</span></span></label>
-<label class="f"><span class="lt"><span data-t="cardHt"></span></span><span class="unit"><input id="fh" type="number" inputmode="decimal" step="0.01"><span>mm</span></span></label></div>
-<h3 data-t="adjH"></h3><p class="k" data-t="adjP"></p>
+</main>
+<dialog id="setD" aria-labelledby="setH"><div class="dh"><h2 id="setH" data-t="optH"></h2><button type="button" class="x" data-close aria-label="Cerrar">×</button></div>
+<div class="chk"><label><input type="checkbox" id="square" checked><span data-t="square"></span></label><button type="button" class="tip" data-tip="squareTip" aria-label="Ayuda"></button></div>
+<div class="f"><span class="lt"><label for="tol" data-t="tol"></label><button type="button" class="tip" data-tip="tolTip" aria-label="Ayuda"></button><output id="tolV"></output></span><input type="range" id="tol" min="4" max="60" step="1"></div>
+<div class="lt"><button class="b" id="redo" type="button" data-t="redo"></button><button type="button" class="tip" data-tip="redoNote" aria-label="Ayuda"></button></div>
+<h3><span data-t="adjH"></span><button type="button" class="tip" data-tip="adjTip" aria-label="Ayuda"></button></h3>
 <label class="f"><span data-t="what"></span><select id="what"></select></label>
-<div class="inl"><label class="f"><span class="lt"><span data-t="real"></span><button type="button" class="tip" data-tip="realTip" aria-label="Info">i</button></span><span class="unit"><input id="real" type="number" inputmode="decimal" step="any" min="0"><span class="u"></span></span></label><button class="b" id="apply" data-t="apply"></button></div><p class="note" id="tapeMsg" role="status"></p>
-</details>
-<section class="card"><h2 data-t="cardH"></h2><div class="cprev" id="cprev"></div><p class="k" data-t="cardP"></p>
-<div class="acts"><button class="b" id="mf" data-t="mf"></button><button class="b" data-stl="full" data-t="stlFull"></button><button class="b" data-stl="base" data-t="stlBase"></button><button class="b" data-stl="ink" data-t="stlInk"></button><button class="b" id="pdf" data-t="pdf"></button></div>
-<details class="how"><summary data-t="printH"></summary><ul id="print"></ul></details></section>
-</div></main>
+<div class="inl"><label class="f"><span data-t="real"></span><span class="unit"><input id="real" type="number" inputmode="decimal" step="any" min="0"><span class="u"></span></span></label><button class="b" id="apply" type="button" data-t="apply"></button></div><p class="note" id="tapeMsg" role="status"></p></dialog>
+<dialog id="cardD" aria-labelledby="cardH"><div class="dh"><h2 id="cardH" data-t="cardH"></h2><button type="button" class="tip" data-tip="cardP" aria-label="Ayuda"></button><button type="button" class="x" data-close aria-label="Cerrar">×</button></div>
+<div class="cprev" id="cprev"></div>
+<div class="acts"><button class="b p" id="mf" type="button" data-t="mf"></button><button class="b" id="pdf" type="button" data-t="pdf"></button></div>
+<div class="row"><label class="f"><span data-t="kind"></span><select id="thick"><option value="1" data-t="kind3d"></option><option value="0" data-t="kindPaper"></option></select></label>
+<div class="f"><span class="lt"><label for="fw" data-t="cardW"></label><button type="button" class="tip" data-tip="cardTip" aria-label="Ayuda"></button></span><span class="unit"><input id="fw" type="number" inputmode="decimal" step="0.01"><span>mm</span></span></div>
+<label class="f"><span class="lt" data-t="cardHt"></span><span class="unit"><input id="fh" type="number" inputmode="decimal" step="0.01"><span>mm</span></span></label></div><p class="note bad" id="frameP" role="alert"></p>
+<details class="how"><summary data-t="printH"></summary><div class="acts"><button class="b" type="button" data-stl="full" data-t="stlFull"></button><button class="b" type="button" data-stl="base" data-t="stlBase"></button><button class="b" type="button" data-stl="ink" data-t="stlInk"></button></div><ul id="print"></ul></details></dialog>
 <dialog id="camera" aria-labelledby="camH"><h2 id="camH" data-t="camH"></h2><p class="k" id="camHint" role="status"></p>
-<div class="live" id="live" hidden><video id="video" playsinline muted autoplay></video><button type="button" id="snap" data-l="snap"></button></div>
+<div class="live" id="live" hidden><video id="video" playsinline muted autoplay></video><button type="button" id="snap"></button></div>
 <div id="strip"></div>
 <div class="acts"><label class="b p" id="camL"><span id="camT"></span><input type="file" id="cam" accept="image/*" capture="environment"></label><label class="b"><span data-t="camLib"></span><input type="file" id="lib" accept="image/*" multiple></label><button class="b" id="camOk" type="button"></button><button class="b" id="camNo" type="button" data-t="cancel"></button></div></dialog>
 <div id="pop" role="tooltip" hidden></div>

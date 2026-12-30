@@ -10,6 +10,7 @@ Una o varias fotos de una caja extendida + tarjeta de referencia → DXF a tama�
 - `js/symmetry.js`: busca simetría izquierda/derecha y arriba/abajo, promedia los lados y los dibuja idénticos. Automática exige que coincida casi todo el contorno.
 - Solapas levantadas: con varias fotos, `solveTogether` estima cuánto sube cada lado (`rise`) y lo corrige. Con una sola no se puede saber; el error estimado lo incluye.
 - Cámara: `getUserMedia` para varias tomas seguidas (en el artifact requiere la capacidad `camera`); si no está disponible, la cámara del teléfono las va juntando.
+- Interfaz (`js/app.js`): 3 pasos (Fotos, Contorno, Descargar; `data-step`), solo en español. Las explicaciones van en tooltips; los ajustes y la tarjeta, en sus propios menús.
 - `js/dxf.js`: DXF R2000 y SVG.
 
 Pruebas (`pip install numpy opencv-python-headless ezdxf trimesh networkx scipy`, Playwright):

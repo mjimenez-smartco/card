@@ -1,7 +1,6 @@
 // node tests/export.test.mjs  (needs python3 with ezdxf + trimesh)
 import { execFileSync } from 'node:child_process'; import { mkdtempSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { toDXF, toSVG } from '../js/dxf.js'; import { cardSTL, card3MF, cardPDF, fluteFromCount } from '../js/card.js';
-for (const [n, k] of [[10, 'C'], [12, 'B'], [13, 'B'], [11, null], [23, 'E'], [24, 'E'], [16, null]]) if (fluteFromCount(n) !== k) throw new Error(`count ${n}: ${fluteFromCount(n)}`);
+import { toDXF, toSVG } from '../js/dxf.js'; import { cardSTL, card3MF, cardPDF } from '../js/card.js';
 const d = mkdtempSync(join(tmpdir(), 'exp-')), S = [{ type: 'poly', layer: 'CUT', pts: [[10, 5], [410, 5], [410, 205], [10, 205]] }, { type: 'line', layer: 'CREASE', pts: [[10, 55], [410, 55]] }, { type: 'circle', layer: 'CUT', c: [100, 100], r: 12.5 }];
 // A 40 x 20 slot with round ends, both exits bulging outwards: 40 wide only if the arcs come out on the right side.
 const R = [{ type: 'poly', layer: 'CUT', pts: [[10, 0], [30, 0, 1], [30, 20], [10, 20, 1]] }];

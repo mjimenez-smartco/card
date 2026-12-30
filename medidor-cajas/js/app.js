@@ -1,15 +1,15 @@
 import { T } from './i18n.js';
-import { CARD, FRAME, PRINTED, cardPath, gaugePath, fluteFromCount, cardSTL, card3MF, cardPDF } from './card.js';
+import { CARD, FRAME, PRINTED, cardPath, gaugePath, cardSTL, card3MF, cardPDF } from './card.js';
 import { toDXF, toSVG, extent } from './dxf.js';
 import { focal35 } from './exif.js';
 import { arcOf } from './shape.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
-const KEY = 'sco-medidor', DEF = { lang: (navigator.language || 'es').startsWith('en') ? 'en' : 'es', theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '1', sym: 'auto', trace: 'outline', dims: false, photo: true, square: true, name: '' };
+const KEY = 'sco-medidor', DEF = { theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '1', sym: 'auto', trace: 'outline', dims: false, photo: true, square: true, name: '' };
 let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem(KEY)); set = { ...DEF, ...old }; if (old && !old.v && old.round === '0.5') set.round = '1'; } catch { /* storage unavailable */ }
-if (set.sizes?.[0]) set.size = set.sizes[0]; delete set.sizes; delete set.id; set.v = 2; // from the version with cards A to D
+if (set.sizes?.[0]) set.size = set.sizes[0]; delete set.sizes; delete set.id; delete set.lang; set.v = 2; // from the version with cards A to D
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch { /* storage unavailable */ } };
-const t = k => T[set.lang][k] ?? k;
+const t = k => T.es[k] ?? k;
 
 /* ---------- Engine ---------- */
 let worker = null, local = null, waiting = null;
@@ -29,10 +29,12 @@ const opts = () => ({ frame: frame(), measured: !!set.size, thickness: set.thick
 /* ---------- State ---------- */
 let count = 0, adding = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move';
 let D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }, hist = [], sel = null, draft = null, corners = [], view = { k: 1, x: 0, y: 0 };
-const stage = s => { app.dataset.stage = s; }, copy = o => JSON.parse(JSON.stringify(o));
+/** Steps: 1 photos, 2 outline, 3 download. */
+const go = n => { if (n === +app.dataset.step) return; app.dataset.step = n; if (n === 3) { tool = 'move'; draft = null; sel = null; } tip(null); refresh(); resize(); fit(); scrollTo(0, 0); };
+const stage = s => { app.dataset.stage = s; app.dataset.step = s === 'start' ? 1 : 2; }, copy = o => JSON.parse(JSON.stringify(o));
 const push = () => { hist.push({ D: copy(D), V: { res, bounds, bg } }); if (hist.length > 100) hist.shift(); while (new Set(hist.map(h => h.V.bg)).size > 8) hist.shift(); }; // each click keeps its own flattened photo
 const pop = () => { const h = hist.pop(); D = h.D; ({ res, bounds, bg } = h.V); };
-function busy(k, pre = '') { if (app.dataset.stage === 'start') stage('busy'); $('busy').hidden = false; $('busyT').textContent = pre + t(k); }
+function busy(k, pre = '') { if (app.dataset.stage === 'start') stage('busy'); else if (app.dataset.step === '1') go(2); $('busy').hidden = false; $('busyT').textContent = pre + t(k); }
 function message(k) { $('msg').hidden = !k; $('msg').textContent = k ? t(k) : ''; $('msg').dataset.k = k || ''; }
 
 const MAX = 8; // photos of one box: more add little and phones run out of memory
@@ -42,7 +44,7 @@ async function open(files, add = false, demo = false) {
   for (const f of files) { try { list.push(await load(f, total > 2 ? 3200 : 4096)); } catch { /* not a picture */ } }
   if (!list.length) { $('busy').hidden = true; if (!photo) stage('start'); else if (app.dataset.stage === 'busy') stage('done'); return message('e.decode'); }
   adding = add && !!res; if (adding) count += list.length;
-  else { sample = demo; frameView(); count = list.length; flute(''); $('count').value = $('countMsg').textContent = ''; photo = list[0].canvas; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = null; corners = []; stage('busy'); resize(); }
+  else { sample = demo; frameView(); count = list.length; flute(''); photo = list[0].canvas; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = null; corners = []; stage('busy'); resize(); }
   const photos = list.map(({ canvas, ...p }) => p); send({ type: 'photo', add: adding, photos, opts: opts() }, photos.map(p => p.data));
 }
 async function load(file, max) {
@@ -89,7 +91,7 @@ function picked(m) {
 }
 let act0 = [0, 0];
 function show(m) {
-  if (adding) push(); picture(m); $('check').open = m.check.some(c => c.level); $('tapeMsg').textContent = ''; corners = [];
+  if (adding) push(); picture(m); $('check').open = false; $('tapeMsg').textContent = ''; corners = [];
   const all = m.poly ? [{ type: 'poly', layer: 'CUT', pts: m.poly }, ...lines(m.creases), ...cutouts(m.holes)] : [], v = set.trace;
   D = { shapes: all.filter(o => shown(o, v)), sx: 1, sy: 1, cal: {}, trace: v, hidden: all.filter(o => !shown(o, v)) }; if (!adding) hist = []; adding = false; sel = null;
   $('tol').value = m.tolerance || 20; stage('done'); setTool(m.poly ? 'move' : 'outline'); resize(); fit(); refresh();
@@ -123,7 +125,7 @@ function outShapes() {
   const o = D.shapes.find(isOutline), b = o && extent([o]), at = (v, k) => { if (!b || !+set.round) return rnd(v); const L = k ? b.h : b.w, u = v - (k ? b.y0 : b.x0), a = rnd(k ? b.y0 : b.x0), W = rnd(L); return a + (Math.abs(u - L / 2) < 0.02 ? W / 2 : u < L / 2 ? rnd(u) : W - rnd(L - u)); };
   return D.shapes.map(s => s.type === 'circle' ? { ...s, c: s.c.map(at), r: rnd(s.r * 2) / 2 || s.r } : { ...s, pts: s.pts.map(p => [at(p[0], 0), at(p[1], 1), ...p.slice(2)]) });
 }
-const nf = (v, d) => v.toLocaleString(set.lang === 'es' ? 'es-MX' : 'en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const nf = (v, d) => v.toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d });
 const len = v => set.units === 'in' ? nf(v / 25.4, 3) : nf(v, set.round === '1' && Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1), num = v => set.units === 'in' ? v * 25.4 : v;
 function errors() {
   if (!D.shapes.length || !res) return null; const b = extent(outShapes()), u = res.unc || [b.w * 0.005 + 1, b.h * 0.005 + 1];
@@ -135,7 +137,7 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; if (!r.width) return; cv.width = r.width * d; cv.height = r.height * d; draw(); }
 const ROOM = 46; // px around the drawing for the overall dimensions
 function fit() {
-  const r = cv.getBoundingClientRect(), done = app.dataset.stage === 'done', o = done && D.shapes.some(isOutline) && extent(D.shapes); let b, pad = 0; if (o) { b = [o.x0, o.y0, o.x0 + o.w, o.y0 + o.h]; pad = ROOM; } else if (done && bounds) b = [bounds[0] * D.sx, bounds[1] * D.sy, bounds[2] * D.sx, bounds[3] * D.sy]; else if (photo) b = [0, 0, photo.width, photo.height]; else return;
+  const r = cv.getBoundingClientRect(); if (!r.width) return; const done = app.dataset.stage === 'done', o = done && D.shapes.some(isOutline) && extent(D.shapes); let b, pad = 0; if (o) { b = [o.x0, o.y0, o.x0 + o.w, o.y0 + o.h]; pad = ROOM; } else if (done && bounds) b = [bounds[0] * D.sx, bounds[1] * D.sy, bounds[2] * D.sx, bounds[3] * D.sy]; else if (photo) b = [0, 0, photo.width, photo.height]; else return;
   const k = pad ? Math.min((r.width - 2 * pad) / (b[2] - b[0]), (r.height - 2 * pad) / (b[3] - b[1])) : Math.min(r.width / (b[2] - b[0]), r.height / (b[3] - b[1])) * 0.97; view = { k, x: r.width / 2 - k * (b[0] + b[2]) / 2, y: r.height / 2 - k * (b[1] + b[3]) / 2 }; draw();
 }
 function paint(c, v, big = 1) {
@@ -233,21 +235,22 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z'
 function undo() { if (app.dataset.stage === 'corners') corners.pop(); else if (draft?.type === 'poly') { draft.pts.pop(); if (!draft.pts.length) draft = null; } else if (hist.length) { const v = res; pop(); sel = null; message(''); if (v !== res) { fit(); if (res?.sym && res.sym.ask !== set.sym) { set.sym = res.sym.ask; save(); } } if (D.trace !== set.trace) { set.trace = D.trace; save(); if (tool === 'crease' && D.trace === 'outline') tool = 'move'; } } refresh(); }
 
 /* ---------- Panels ---------- */
-const ICON = { move: 'M4 4l6 15 2.4-6.6L19 10z', include: 'M4 4h16v16H4zM12 8v8M8 12h8', exclude: 'M4 4h16v16H4zM8 12h8', point: 'M3 17L9 9M15 9l6 8M12 4v8M8 8h8', crease: 'M3 12h4M10 12h4M17 12h4', cut: 'M3 12h18', hole: 'M12 4a8 8 0 100 16 8 8 0 000-16', outline: 'M5 5h9v5h5v9H5z', delete: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5' };
+const ICON = { move: 'M4 4l6 15 2.4-6.6L19 10z', include: 'M4 4h16v16H4zM12 8v8M8 12h8', exclude: 'M4 4h16v16H4zM8 12h8', point: 'M3 17L9 9M15 9l6 8M12 4v8M8 8h8', crease: 'M3 12h4M10 12h4M17 12h4', cut: 'M3 12h18', hole: 'M12 4a8 8 0 100 16 8 8 0 000-16', outline: 'M5 5h9v5h5v9H5z', delete: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', settings: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5' };
 function buildTools() {
-  $('tools').replaceChildren(...['move', 'include', 'exclude', 'point', 'crease', 'cut', 'hole', 'outline', 'delete', 'undo', 'fit'].map(k => {
-    const b = document.createElement('button'), T = ['undo', 'fit'].includes(k); b.type = 'button'; b.dataset.tool = k; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`; b.append(t(T ? k : 'tool.' + k));
-    b.onclick = () => { if (k === 'undo') undo(); else if (k === 'fit') fit(); else setTool(k); }; return b;
+  $('tools').replaceChildren(...['move', 'include', 'exclude', 'point', 'crease', 'cut', 'hole', 'outline', 'delete', 'undo', 'fit', 'settings'].map(k => {
+    const b = document.createElement('button'), T = ['undo', 'fit', 'settings'].includes(k); b.type = 'button'; b.dataset.tool = k; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`; b.append(t(T ? k : 'tool.' + k));
+    b.onclick = () => { if (k === 'undo') undo(); else if (k === 'fit') fit(); else if (k === 'settings') $('setD').showModal(); else setTool(k); }; return b;
   }));
 }
 function setTool(k) { tool = k; draft = null; if (k !== 'move') sel = null; refresh(); }
 function refresh() {
   const st = app.dataset.stage, done = st === 'done';
-  for (const b of $('tools').children) { const k = b.dataset.tool; if (k === 'undo') b.disabled = !(hist.length || draft || corners.length); else if (k === 'fit') b.disabled = false; else { b.disabled = !done || (k === 'crease' && set.trace === 'outline'); b.setAttribute('aria-pressed', k === tool); } }
-  cv.style.cursor = done && (tool === 'include' || tool === 'exclude') ? 'crosshair' : ''; $('hint').textContent = t('h.' + (st === 'corners' ? 'corners' : done ? tool : 'move')); $('useCorners').hidden = st !== 'corners' || corners.length < 4;
-  document.querySelectorAll('.lg').forEach(e => { e.hidden = !done || (set.trace === 'outline' && !!e.querySelector('.crease')); }); $('trace').hidden = !done; $('photoL').hidden = !done; $('symm').hidden = !done || !res?.poly; $('sym').value = set.sym;
-  $('sym').options[0].textContent = t('symAuto') + (set.sym === 'auto' && res?.sym ? `: ${t({ xy: 'symXY', x: 'symX', y: 'symY', none: 'symNot' }[res.sym.got])}` : ''); document.querySelectorAll('[data-trace]').forEach(b => b.setAttribute('aria-pressed', b.dataset.trace === set.trace)); document.querySelectorAll('.u').forEach(e => { e.textContent = set.units; });
-  const has = done && D.shapes.length > 0; ['dxf', 'svg', 'copy'].forEach(i => { $(i).disabled = !has; });
+  for (const b of $('tools').children) { const k = b.dataset.tool; if (k === 'undo') b.disabled = !(hist.length || draft || corners.length); else if (k === 'fit') b.disabled = false; else if (k === 'settings') b.disabled = !done; else { b.disabled = !done || (k === 'crease' && set.trace === 'outline'); b.setAttribute('aria-pressed', k === tool); } }
+  cv.style.cursor = done && (tool === 'include' || tool === 'exclude') ? 'crosshair' : ''; $('hint').hidden = st !== 'corners' && !(done && tool !== 'move'); $('hint').textContent = $('hint').hidden ? '' : t('h.' + (st === 'corners' ? 'corners' : tool)); $('useCorners').hidden = st !== 'corners' || corners.length < 4;
+  $('views').hidden = !done; $('photoL').hidden = !done; $('sym').disabled = !res?.poly; $('sym').value = set.sym;
+  $('sym').options[0].textContent = set.sym !== 'auto' || !res?.sym ? t('symAuto') + ' automática' : t('symAuto') + (res.sym.got === 'none' ? `: ${t('symNot')}` : ` ✓ ${t({ xy: 'symXY', x: 'symX', y: 'symY' }[res.sym.got])}`); document.querySelectorAll('[data-trace]').forEach(b => b.setAttribute('aria-pressed', b.dataset.trace === set.trace)); document.querySelectorAll('.u').forEach(e => { e.textContent = set.units; });
+  const has = done && D.shapes.length > 0; $('next').hidden = !done; $('next').disabled = !has;
+  for (const b of document.querySelectorAll('[data-go]')) { const n = +b.dataset.go; b.disabled = n === 2 ? st === 'start' : n === 3 && !has; b.toggleAttribute('data-done', n < +app.dataset.step); if (b.dataset.go === app.dataset.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); } ['dxf', 'svg', 'copy'].forEach(i => { $(i).disabled = !has; });
   $('big').textContent = '—'; $('est').textContent = ''; if (has) { const b = extent(outShapes()), e = errors(); $('big').textContent = `${len(b.w)} × ${len(b.h)} ${set.units}`; $('est').textContent = `${t('est')(len(e[0]), len(e[1]), set.units)}. ${t('cards')(res.cards.length)}.${res.photos.of > 1 ? ' ' + t('used')(res.photos.used, res.photos.of) + '.' : ''}${D.cal.x || D.cal.y ? ' ' + t('ctrue') + '.' : ''}`; }
   options($('what')); $('real').disabled = $('apply').disabled = !has;
   $('tolV').textContent = tolerance ? tolerance : `${t('auto')} (${res?.tolerance || '–'})`;
@@ -255,7 +258,7 @@ function refresh() {
     const worst = Math.max(...C.map(c => c.level)); $('check').dataset.level = worst; $('checkH').textContent = t('q.sum')[worst];
     $('checks').replaceChildren(...C.map(c => { const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('i'); li.dataset.level = c.level; i.setAttribute('aria-hidden', 'true'); i.textContent = c.level ? '!' : '✓'; b.textContent = t('q.name')[c.id]; li.append(i, b, document.createElement('span')); li.lastChild.textContent = t('q.' + c.id)(Math.round(c.value), c.level, t('q.dir')[c.dir]); return li; }));
   }
-  const w = []; if (res && done) { if (!D.shapes.some(isOutline)) w.push(['w.nopoly', 1]); else { if (res.poly && res.contrast < 9) w.push(['w.contrast', 1]); } if (D.shapes.some(o => o.layer === 'CREASE')) w.push(['w.creases', 0]); }
+  const w = []; if (res && done) { if (!D.shapes.some(isOutline)) w.push(['w.nopoly', 1]); else { if (res.poly && res.contrast < 9) w.push(['w.contrast', 1]); } }
   if (res && done) { if (res.photos.other) w.push(['w.other', 1]); if (res.photos.nocard) w.push(['w.nocard', 1]); } if (res && done && res.poly && res.sym && !['auto', 'none'].includes(res.sym.ask) && res.sym.got === 'none') w.push(['w.sym', 1]); if (res && done && res.sym?.differs) w.push(['w.differs', 1]); $('shootMore').hidden = $('more').closest('label').hidden = !done || count >= MAX;
   $('warn').replaceChildren(...w.map(([k, bad]) => { const li = document.createElement('li'); li.textContent = t(k); if (bad) li.className = 'bad'; return li; })); draw();
 }
@@ -265,8 +268,9 @@ function cardView() {
   $('cprev').innerHTML = svg(cardPath(), 'front', '#151515') + svg(gaugePath(), 'back', '#8b9094');
 }
 function language() {
-  document.documentElement.lang = set.lang === 'es' ? 'es-MX' : 'en'; document.title = t('title'); document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === set.lang));
-  list('tips', t('tips')); list('print', t('print')); list('fluteSteps', t('fluteSteps')); cv.setAttribute('aria-label', t('canvas')); $('name').placeholder = t('defName'); if ($('msg').dataset.k) message($('msg').dataset.k); buildTools(); cardView(); frameView(); refresh();
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); }); document.querySelectorAll('.tip').forEach(b => { b.textContent = 'i'; }); list('print', t('print'));
+  $('tips').replaceChildren(...t('tips').map(([a, more]) => { const li = document.createElement('li'), s = document.createElement('span'), b = document.createElement('button'); s.textContent = a; b.type = 'button'; b.className = 'tip'; b.textContent = 'i'; b.dataset.text = more; b.setAttribute('aria-label', 'Ayuda: ' + a); li.append(s, b); return li; }));
+  cv.setAttribute('aria-label', t('canvas')); $('name').placeholder = t('defName'); buildTools(); cardView(); frameView(); refresh();
 }
 const mq = matchMedia('(prefers-color-scheme: dark)');
 function theme() { const host = document.documentElement.dataset.theme, m = set.theme || host || (mq.matches ? 'dark' : 'light'); document.documentElement.dataset.mode = m; document.querySelectorAll('[data-th]').forEach(b => b.setAttribute('aria-pressed', b.dataset.th === m)); draw(); }
@@ -282,7 +286,7 @@ async function download(filename, data, type) {
 const fname = () => (set.name || t('defName')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'box';
 
 /* ---------- Wiring ---------- */
-for (const i of ['file', 'file2', 'more']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) open(f, i === 'more'); };
+for (const i of ['file', 'more']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) open(f, i === 'more'); };
 /* Several shots in a row. The page's own camera takes them without leaving it; where that is not allowed, the phone's camera adds them one by one. */
 const shoot = { list: [], add: false, live: null, id: 0 };
 const room = () => (shoot.add ? MAX - count : MAX) - shoot.list.length;
@@ -324,13 +328,13 @@ function reframe(old, k = 1) {
   scaleBy(w * c + h * (1 - c), w * (1 - c) + h * c); refresh(); fit();
 }
 function scaleBy(fx, fy) { push(); D.sx *= fx; D.sy *= fy; for (const o of [...D.shapes, ...D.hidden]) grow(o, fx, fy); }
-const again = () => { if (res) { busy('p.card'); send({ type: 'measure', opts: opts() }); } };
+const again = () => { if (res) { $('setD').close(); busy('p.card'); send({ type: 'measure', opts: opts() }); } };
 $('redo').onclick = again; $('tol').oninput = e => { tolerance = +e.target.value; $('tolV').textContent = tolerance; };
 $('square').checked = set.square; $('square').onchange = e => { set.square = e.target.checked; save(); };
-function frameView() { const f = set.size, d = frame() || [FRAME.w, FRAME.h]; $('fw').value = f ? f[0] : ''; $('fh').value = f ? f[1] : ''; if (!f) { $('fw').placeholder = d[0]; $('fh').placeholder = d[1]; } $('frameP').className = 'k fr'; $('frameP').textContent = t('frameP')(!!f, d); }
+function frameView() { const f = set.size, d = frame() || [FRAME.w, FRAME.h]; $('fw').value = f ? f[0] : ''; $('fh').value = f ? f[1] : ''; if (!f) { $('fw').placeholder = d[0]; $('fh').placeholder = d[1]; } $('frameP').textContent = ''; }
 $('fw').onchange = $('fh').onchange = () => {
   const old = frame(), val = i => $(i).value === '' ? null : +$(i).value, w = val('fw'), h = val('fh');
-  if ((w !== null && Math.abs(w - FRAME.w) > 3) || (h !== null && Math.abs(h - FRAME.h) > 3)) { $('frameP').className = 'note bad fr'; $('frameP').textContent = t('frameBad'); return; } // most likely the whole card was measured
+  if ((w !== null && Math.abs(w - FRAME.w) > 3) || (h !== null && Math.abs(h - FRAME.h) > 3)) { $('frameP').textContent = t('frameBad'); return; } // most likely the whole card was measured
   if (w !== null && h !== null) set.size = [w, h]; else if (w === null && h === null) set.size = null; else return;
   save(); frameView(); if (res) reframe(old);
 };
@@ -354,16 +358,18 @@ $('real').onkeydown = e => { if (e.key === 'Enter') $('apply').click(); };
 $('name').value = set.name; $('name').oninput = e => { set.name = e.target.value; save(); };
 $('units').value = set.units; $('units').onchange = e => { set.units = e.target.value; save(); refresh(); }; $('round').value = set.round; $('round').onchange = e => { set.round = e.target.value; save(); refresh(); };
 const flute = v => { set.flute = v; $('flute').value = v; save(); };
-$('flute').value = set.flute; $('flute').onchange = e => { flute(e.target.value); $('count').value = $('countMsg').textContent = ''; };
-$('count').oninput = e => { const n = +e.target.value, k = n > 0 && fluteFromCount(n); if (k) flute(k); $('countMsg').textContent = n > 0 ? k ? t('countOk')(k) : t('countNo') : ''; };
+$('flute').value = set.flute; $('flute').onchange = e => { flute(e.target.value); };
 $('showPhoto').checked = set.photo; $('showPhoto').onchange = e => { set.photo = e.target.checked; save(); draw(); };
 $('dims').checked = set.dims; $('dims').onchange = e => { set.dims = e.target.checked; save(); };
 $('dxf').onclick = () => download(`${fname()}${set.flute && '-' + set.flute}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims, note: set.flute && `${t('flute')} ${set.flute}` }), 'application/dxf'); $('svg').onclick = () => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml');
 document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${b.dataset.stl}.stl`, cardSTL(b.dataset.stl), 'model/stl'); }); $('mf').onclick = () => download('tarjeta-smartco.3mf', card3MF(), 'model/3mf'); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
 $('copy').onclick = async () => { const b = extent(outShapes()), e = errors(); try { await navigator.clipboard.writeText(t('summary')(set.name || t('defName'), len(b.w), len(b.h), set.units, len(e[0]), len(e[1])) + (set.flute && `\n${t('flute')}: ${set.flute}`)); saved(t('copied')); } catch { /* clipboard refused */ } };
 $('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; flute(''); message(''); stage('start'); refresh(); scrollTo(0, 0); };
-document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { set.lang = b.dataset.lang; save(); language(); }; }); document.querySelectorAll('[data-th]').forEach(b => { b.onclick = () => { set.theme = b.dataset.th; save(); theme(); }; });
-function tip(b) { const p = $('pop'); p.hidden = !b; if (!b) return; p.textContent = t(b.dataset.tip); const r = b.getBoundingClientRect(), q = p.getBoundingClientRect(); p.style.left = Math.max(12, Math.min(innerWidth - q.width - 12, r.left - 20)) + 'px'; p.style.top = (r.top - q.height - 10 > 8 ? r.top - q.height - 10 : r.bottom + 10) + 'px'; }
+document.querySelectorAll('[data-th]').forEach(b => { b.onclick = () => { set.theme = b.dataset.th; save(); theme(); }; });
+document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => go(+b.dataset.go); }); $('next').onclick = () => go(3); $('cardB').onclick = () => $('cardD').showModal();
+for (const d of document.querySelectorAll('dialog')) { d.addEventListener('close', () => tip(null)); d.querySelector('[data-close]')?.addEventListener('click', () => d.close()); if (d.id !== 'camera') d.addEventListener('click', e => { if (e.target === d) d.close(); }); }
+function tip(b) { const p = $('pop'); p.hidden = !b; if (!b) return; (b.closest('dialog') || document.body).append(p); p.textContent = b.dataset.text || (b.dataset.from ? $(b.dataset.from).textContent : t(b.dataset.tip)); const r = b.getBoundingClientRect(), q = p.getBoundingClientRect(); p.style.left = Math.max(12, Math.min(innerWidth - q.width - 12, r.left - 20)) + 'px'; p.style.top = (r.top - q.height - 10 > 8 ? r.top - q.height - 10 : r.bottom + 10) + 'px'; }
+theme(); language();
 document.querySelectorAll('.tip').forEach(b => { b.onmouseenter = b.onfocus = () => tip(b); b.onmouseleave = b.onblur = () => tip(null); b.onclick = e => { e.preventDefault(); tip(b); }; }); addEventListener('scroll', () => tip(null), { passive: true });
 new ResizeObserver(() => { const r = cv.getBoundingClientRect(); if (r.width && (Math.abs(cv.width - r.width * devicePixelRatio) > 1 || Math.abs(cv.height - r.height * devicePixelRatio) > 1)) { resize(); fit(); } }).observe(cv);
-theme(); language();
+

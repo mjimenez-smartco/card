@@ -8,12 +8,6 @@ export const CODES = ['011101111001000011', '000110000000101111', '1101110111010
 
 /** Typical flute pitch, mm (47, 39 and 90 flutes per foot). Mills vary by a few percent. */
 export const FLUTES = { B: 304.8 / 47, C: 304.8 / 39, E: 304.8 / 90 };
-/** Flute from the number of flutes counted along the 80 mm frame, or null when it is not clear-cut. */
-export function fluteFromCount(n) {
-  const [k, e] = Object.entries(FLUTES).map(([k, p]) => [k, Math.abs(n * p / (CARD.w - 2 * CARD.margin) - 1)]).sort((a, b) => a[1] - b[1])[0];
-  return e < 0.07 ? k : null;
-}
-
 /** Nominal outer size of the black frame: the part that sets the scale, and what the user measures. */
 /** What the frame of the cards printed so far really measures, mm: used until the user types another size. Paper prints come out at the drawn size. */
 export const PRINTED = [79, 49];
