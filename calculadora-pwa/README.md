@@ -2,7 +2,7 @@
 
 Calculadora con historial compartido. Worker de Cloudflare con archivos estáticos y D1, detrás de Cloudflare Access.
 
-- URL: https://calculadora-pwa.m-jimenez.workers.dev
+- URL: https://calculadora-pwa.smartcoapps.workers.dev
 - Acceso: correos `@smartco.mx` con código de un solo uso. La sesión dura 7 días.
 - Para cambiar quién entra: Zero Trust → Access → Policies → "SmartCo staff (@smartco.mx)".
 
