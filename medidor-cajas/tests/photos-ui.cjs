@@ -1,0 +1,18 @@
+// node tests/photos-ui.cjs [screenshot dir]  Several photos, the outline/creases/cutouts switch and arcs, in the app (needs playwright, and python3 with numpy + opencv-python-headless)
+const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert'), { promisify } = require('util'), run = promisify(require('child_process').execFile);
+const root = path.join(__dirname, '..'), out = process.argv[2], types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pu-'));
+const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(root) || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+(async () => {
+  const shots = ['6,3,3,0,0,900', '-9,6,-8,20,-10,950', '0'].map((v, i) => [path.join(dir, i + '.jpg'), v]); // the third is another box
+  await Promise.all(shots.map(([f, v], i) => run('python3', [path.join(__dirname, 'render.py'), f, String(i + 1), '1', '6'], { env: { ...process.env, ...(v === '0' ? {} : { VIEW: v, TRAY: '1' }) } })));
+  await new Promise(r => srv.listen(0, r)); const b = await chromium.launch(), c = await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, locale: 'es-MX', acceptDownloads: true }), p = await c.newPage(), errs = []; p.setDefaultTimeout(30000); p.on('pageerror', e => errs.push(String(e)));
+  const idle = () => p.waitForFunction(() => document.getElementById('app').dataset.stage === 'done' && document.getElementById('busy').hidden), dxf = async () => { await p.click('#dxf'); await p.waitForTimeout(150); const [d] = await Promise.all([p.waitForEvent('download'), await p.locator('#ask[open]').count() ? p.click('#askSkip') : p.click('#dxf').catch(() => {})]); return fs.readFileSync(await d.path(), 'latin1'); };
+  const count = (t, k) => (t.match(new RegExp(`^${k}$`, 'gm')) || []).length, est = () => p.textContent('#est'), big = () => p.textContent('#big');
+  await p.goto(`http://localhost:${srv.address().port}/`); await p.setInputFiles('#file', shots[0][0]); await idle(); assert(!/combinadas/.test(await est())); const one = await big();
+  let d = await dxf(); assert.equal(count(d, 'LWPOLYLINE'), 1); assert.equal(count(d, 'CIRCLE'), 0); assert.equal(count(d.slice(d.lastIndexOf('AcDbPolyline')).split('ENDSEC')[0], ' 42'), 4, 'arcs in the outline');
+  await p.setInputFiles('#more', shots.slice(1).map(s => s[0])); await p.waitForFunction(() => !document.getElementById('busy').hidden); await idle(); assert(/2 de 3 fotos combinadas/.test(await est()), await est()); assert(/no coinciden/.test(await p.textContent('#warn')));
+  await p.click('[data-trace=all]'); if (out) await p.screenshot({ path: path.join(out, 'multi-phone.png') }); d = await dxf(); assert.equal(count(d, 'LWPOLYLINE'), 5); assert.equal(count(d, 'CIRCLE'), 3); if (out) fs.writeFileSync(path.join(out, 'tray.dxf'), d, 'latin1');
+  // Undo the switch and then the added photos.
+  await p.click('[data-tool=undo]'); assert.equal(await p.getAttribute('[data-trace=outline]', 'aria-pressed'), 'true'); await p.click('[data-tool=undo]'); assert.equal(await big(), one); assert(!/combinadas/.test(await est()));
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'sideways scroll'); assert.deepEqual(errs, []); console.log('ok', one, '->', await big()); await b.close(); srv.close();
+})().catch(e => { console.error(e); process.exit(1); });

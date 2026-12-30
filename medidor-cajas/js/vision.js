@@ -244,16 +244,18 @@ export function segment(img, cards, tolerance = null, { picks = [], auto = true 
   if (tol) best = grow(tol);
   else for (let t = 5; t <= 44; t += 3) { const r = grow(t); if (r.a > min && r.a < N * 0.97 && r.score > (best?.score || 0) * 1.03) { best = r; tol = t; } }
   if (!best) return null;
-  const fix = adjust(best.O, lab, E, card, M, w, h, k, picks, auto);
-  return { contour: trace(best.O, w, h, k), pick: fix, tolerance: tol, touchesBorder: best.rim > 12, contrast: best.score };
+  const p0 = apply(cards[0].H, 0, 0), p1 = apply(cards[0].H, CARD.w, 0), unit = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / CARD.w / k; // px per mm
+  const fix = adjust(best.O, lab, E, card, M, w, h, k, picks, auto, unit), H = fix.holes, not = new Uint8Array(N), holes = [];
+  for (const px of H) { not.fill(1); for (const p of px) not[p] = 0; const c = trace(not, w, h, k); if (c.length > 8) holes.push(c); }
+  return { contour: trace(best.O, w, h, k), holes, step: k, pick: fix.did, tolerance: tol, touchesBorder: best.rim > 12, contrast: best.score };
 }
 
 /**
  * Corrects the outside mask O in place. First on its own: learns the floor's colours from the rim of the photo and takes in areas along
  * the outline that are clearly not floor (printed or coloured panels). Then the user's picks, in order: { x, y (photo px), keep }.
- * Returns what the last pick did: 'ok', 'floor' (it would swallow the floor), 'board' (it would remove the card's own board) or 'same'.
+ * Returns { holes: [pixels of each cutout], did }. did = what the last pick did: 'ok', 'hole' (it only changed a cutout), 'floor' (it would swallow the floor), 'board' (it would remove the card's own board) or 'same'.
  */
-function adjust(O, lab, E, card, M, w, h, k, picks, auto) {
+function adjust(O, lab, E, card, M, w, h, k, picks, auto, unit) {
   const N = w * h, st = new Int32Array(N), at = i => [lab[i * 3], lab[i * 3 + 1], lab[i * 3 + 2]], near4 = [-1, 1, -w, w];
   const inner = i => { const x = i % w; return x > 0 && x < w - 1 && i >= w && i < N - w; };
   const flood = (from, ok, seen) => { let n = 0, e = 0; const out = []; st[n++] = from; seen[from] = 1; while (n) { const p = st[--n]; out.push(p); if (!inner(p)) { e++; continue; } for (const d of near4) if (!seen[p + d] && ok(p + d)) { seen[p + d] = 1; st[n++] = p + d; } } return { px: out, edge: e }; };
@@ -299,11 +301,11 @@ function adjust(O, lab, E, card, M, w, h, k, picks, auto) {
     }
   }
 
-  let did = null;
+  let did = null; const cut = new Uint8Array(N), fill = [];
   for (const { x, y, keep } of picks) {
     const px = Math.round(x / k - 0.5), py = Math.round(y / k - 0.5); did = 'same'; if (px < 3 || py < 3 || px > w - 4 || py > h - 4) continue;
     const s0 = py * w + px, s = [[], [], []]; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) at(s0 + dy * w + dx).forEach((v, q) => s[q].push(v));
-    if (O[s0] !== (keep ? 1 : 0) || card[s0]) { if (card[s0]) did = 'board'; continue; }
+    if (O[s0] !== (keep ? 1 : 0) || card[s0]) { if (card[s0]) did = 'board'; else if (keep) { fill.push(s0); did = 'fill'; } continue; }
     const c = s.map(v => v.sort((a, b) => a - b)[12]), side = O[s0]; if (!keep && Math.hypot((c[0] - M[0]) * 0.6, c[1] - M[1], c[2] - M[2]) < 5) { did = 'board'; continue; } // same colour as the board around the card
     const C = new Float32Array(N); let area = 0;
     for (let i = 0; i < N; i++) if (O[i] === side) { area++; C[i] = Math.hypot((lab[i * 3] - c[0]) * 0.6, lab[i * 3 + 1] - c[1], lab[i * 3 + 2] - c[2]); } else C[i] = 1e9;
@@ -317,13 +319,17 @@ function adjust(O, lab, E, card, M, w, h, k, picks, auto) {
       const score = n ? e / n : 0; if (!best || score > best.score * 1.03) best = { score, tol, ...r };
     }
     if (!best) continue;
-    // The same colour elsewhere along the outline changes too.
-    const seen = new Uint8Array(N), parts = [best.px]; for (const p of best.px) seen[p] = 1;
-    if (!keep || Math.min(1e9, ...floor.map(f => far(c, f))) > thr) for (let i = 0; i < N; i++) if (!seen[i] && C[i] < best.tol && !card[i]) {
-      const r = flood(i, q => C[q] < best.tol && !card[q], seen); if (r.px.length > 60 && !r.edge && !r.px.some(p => inner(p) && near4.some(d => card[p + d])) && contact(r.px, keep ? 0 : 1) > 0.12) parts.push(r.px);
+    const apply = parts => { for (const p of parts) { const m = dilate(p, 1); for (let i = 0; i < N; i++) if (m[i] && !card[i]) { locked[i] = 1; if (!keep) O[i] = cut[i] = 1; else cut[i] = 0; } if (keep) join(p); } };
+    apply([best.px]);
+    // The same colour elsewhere along the outline changes too; what was just added may bring its own flaps along.
+    for (let round = 0; round < 3; round++) {
+    const seen = new Uint8Array(N), parts = []; for (const p of best.px) seen[p] = 1;
+    if (!keep || Math.min(1e9, ...floor.map(f => far(c, f))) > thr) for (let i = 0; i < N; i++) if (!seen[i] && O[i] === side && C[i] < best.tol && !card[i]) {
+      const r = flood(i, q => O[q] === side && C[q] < best.tol && !card[q], seen); if (r.px.length > 60 && !r.edge && !r.px.some(p => inner(p) && near4.some(d => card[p + d])) && contact(r.px, keep ? 0 : 1) > 0.12) parts.push(r.px);
     }
-    for (const p of parts) { const m = dilate(p, 1); for (let i = 0; i < N; i++) if (m[i] && !card[i]) { locked[i] = 1; if (!keep) O[i] = 1; } if (keep) join(p); }
-    settle(); did = 'ok';
+    if (!parts.length) break; apply(parts);
+    }
+    settle(); did = keep || O[s0] ? 'ok' : 'hole';
   }
 
   // Highlights, printed lines and torn flutes nibble the outline: along it, sort each pixel again as board or floor, when their hues differ.
@@ -333,7 +339,24 @@ function adjust(O, lab, E, card, M, w, h, k, picks, auto) {
     for (let i = 0; i < N; i++) if (band[i] && !locked[i] && !card[i]) { const c = at(i), f = notFloor(i), o = f > thr || f > far(c, M) ? 0 : 1; if (o !== O[i]) { O[i] = o; n++; } }
     settle(); if (!n) break;
   }
-  return did;
+
+  // Cutouts: patches inside the sheet that show the floor, plus whatever the user took out of its middle.
+  const C = new Uint8Array(N), loose = new Uint8Array(N), inside = new Uint8Array(N), all = []; { const out = []; for (let i = 0; i < N; i++) if (O[i]) out.push(i); const m = dilate(out, 2); for (let i = 0; i < N; i++) inside[i] = m[i] || card[i] ? 0 : 1; }
+  const mid = V => V.sort((a, b) => a - b)[V.length >> 1], L0 = floor.length ? mid(floor.map(f => f[0])) : 0, a0 = floor.length ? mid(floor.map(f => f[1])) : 0, clear = floor.length && Math.min(...floor.map(f => far(M, f))) > 12;
+  if (auto && clear) for (let i = 0; i < N; i++) if (inside[i]) { const f = notFloor(i), c = at(i); if (f < thr && f < 0.8 * far(c, M) && Math.hypot(c[1] - M[1], c[2] - M[2]) > 9) { loose[i] = 1; if (Math.abs(c[1] - a0 + 3) < 7) C[i] = 1; } }
+  const seen = new Uint8Array(N); for (const src of [C, cut]) for (let i = 0; i < N; i++) if (src[i] && !O[i] && !seen[i] && inner(i)) {
+    const r = flood(i, q => src[q] && !O[q], seen), own = new Uint8Array(N); for (const p of r.px) own[p] = 1;
+    // The warm rim of a hole fails the hue test: take back up to two pixels of it.
+    if (src === C) for (let t = 0; t < 2; t++) { const add = []; for (const p of r.px) for (const d of near4) { const q = p + d; if (!own[q] && !seen[q] && loose[q] && !O[q]) { own[q] = 1; add.push(q); } } for (const q of add) { seen[q] = 1; r.px.push(q); } }
+    let rim = 0, edge = 0; const Ls = [], As = [];
+    for (const p of r.px) { if (near4.some(d => !own[p + d])) { rim++; edge += E[p]; } Ls.push(lab[p * 3]); As.push(lab[p * 3 + 1]); } Ls.sort((a, b) => a - b); const A = r.px.length / unit ** 2, wide = 2 * r.px.length / (rim || 1) / unit;
+    const hue = mid(As) - a0, core = r.px.filter(p => near4.every(d => own[p + d] && near4.every(e => own[p + d + e]))), busy = core.length ? mid(core.map(p => E[p])) : 99; // lettering and hatching are busy inside, a floor is not
+    // Light bouncing off the board makes the floor in a hole darker and yellower, never redder: ink is. Black print is darker than any shade. A real cut is also a clear step all around.
+    if (A < 45 || wide < 2.2 || src === C && (A < 100 || wide < 3.4 || hue > 2.7 || hue > -1 && busy > 11.5 || hue > 0.4 && busy > 9.5 || Ls[Math.floor(Ls.length * 0.7)] < 0.45 * L0 || edge / rim < 9)) continue; all.push(r.px);
+  }
+  // Pinholes inside a cutout (fibres, dirt) belong to it, and Include fills one.
+  const holes = all.filter(px => { const s = new Set(px); const hit = fill.some(f => s.has(f)); if (hit && did === 'fill') did = 'hole'; return !hit; }); if (did === 'fill') did = 'same';
+  return { holes, did };
 }
 
 /** Longest boundary of the non-outside pixels, following pixel cracks. */

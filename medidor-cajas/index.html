@@ -13,16 +13,16 @@
 <div class="left">
 <section class="card start" id="drop">
 <h2 data-t="photoH"></h2><ol id="tips"></ol>
-<div class="acts"><label class="b p"><span data-t="take"></span><input type="file" id="cam" accept="image/*" capture="environment"></label><label class="b"><span data-t="pick"></span><input type="file" id="file" accept="image/*"></label><button class="b" id="demo" data-t="demo"></button></div>
+<div class="acts"><label class="b p"><span data-t="take"></span><input type="file" id="cam" accept="image/*" capture="environment"></label><label class="b"><span data-t="pick"></span><input type="file" id="file" accept="image/*" multiple></label><button class="b" id="demo" data-t="demo"></button></div>
 <p class="note"><span class="fine" data-t="drop"></span> <span data-t="demoNote"></span></p></section>
 <p class="msg" id="msg" role="status" hidden></p>
 <section class="card stage" id="stage">
-<div class="pill" id="trace" role="group" hidden><button type="button" data-trace="outline" data-t="traceOut"></button><button type="button" data-trace="both" data-t="traceBoth"></button></div>
+<div class="pill" id="trace" role="group" hidden><button type="button" data-trace="outline" data-t="traceOut"></button><button type="button" data-trace="both" data-t="traceBoth"></button><button type="button" data-trace="all" data-t="traceAll"></button></div>
 <div class="tools" role="toolbar" id="tools"></div>
 <p class="hint" id="hint"></p>
 <div class="cv"><canvas id="cv" tabindex="0"></canvas><canvas id="loupe" width="150" height="150" hidden></canvas><div id="busy" hidden><i></i><span id="busyT" role="status"></span></div></div>
 <div class="foot"><span class="lg"><i class="cut"></i><span data-t="legendCut"></span></span><span class="lg"><i class="crease"></i><span data-t="legendCrease"></span></span>
-<button class="b p" id="useCorners" data-t="useCorners" hidden></button><label class="b sm"><span data-t="other"></span><input type="file" id="file2" accept="image/*"></label></div>
+<button class="b p" id="useCorners" data-t="useCorners" hidden></button><label class="b sm" hidden><span data-t="more"></span><input type="file" id="more" accept="image/*" multiple></label><label class="b sm"><span data-t="other"></span><input type="file" id="file2" accept="image/*" multiple></label></div>
 <details id="check" hidden><summary id="checkH"></summary><ul id="checks"></ul></details>
 <ul id="warn"></ul>
 </section></div>

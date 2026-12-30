@@ -152,3 +152,64 @@ export function solveCamera(W, H, cards, edges = [], prev = null, theta = 0) {
     },
   };
 }
+
+/**
+ * Several photos of the same sheet, solved at once. Every photo keeps its own camera and card, but they all see the same straight edges:
+ * the position of each edge is one shared unknown, so what one photo measures well corrects the others.
+ * views: [{ W, H, cards, cam, theta, shift: [x, y], edges: [{ pts, axis, g }] }]; g = index of the shared edge. The first view's shift is fixed.
+ */
+export function solveTogether(views, count, loose = 1) { // loose: how far the same edge may really differ between photos, mm (board that is not quite flat)
+  const V = views.map((v, vi) => {
+    const R = Math.hypot(v.W, v.H) / 2, n = p => [(p[0] - v.W / 2) / R, (p[1] - v.H / 2) / R], cs = v.cards.map(c => ({ img: c.img.map(n), ref: c.ref, free: c.free })), p = [...v.cam.h, v.cam.k1, v.theta, ...v.shift];
+    for (const c of cs.slice(1)) { const Q = c.img.map(q => { const k = 1 + v.cam.k1 * (q[0] ** 2 + q[1] ** 2); return apply([...v.cam.h, 1], q[0] * k, q[1] * k); }), r = c.ref, t = Math.atan2(Q[1][1] - Q[0][1], Q[1][0] - Q[0][0]) - Math.atan2(r[1][1] - r[0][1], r[1][0] - r[0][0]), m = P => P.reduce((s, q) => [s[0] + q[0] / P.length, s[1] + q[1] / P.length], [0, 0]), a = m(Q), b = m(r); p.push(t, a[0] - Math.cos(t) * b[0] + Math.sin(t) * b[1], a[1] - Math.sin(t) * b[0] - Math.cos(t) * b[1]); }
+    const F = p.length, fc = cs.find(c => c.free); if (fc) p.push((fc.ref[5][0] - fc.ref[4][0]) / 2, (fc.ref[7][1] - fc.ref[4][1]) / 2);
+    const mm = v.cam.mmPerPx(...v.cards[0].img[0]), sc = 0.12 * mm;
+    // Neighbouring samples of an edge say the same thing: eight groups are enough.
+    const es = v.edges.map(e => { const G = Math.min(8, e.pts.length), o = Array.from({ length: G }, () => [0, 0, 0]); e.pts.forEach((q, i) => { const g = o[Math.floor(i * G / e.pts.length)]; g[0] += q[0]; g[1] += q[1]; g[2]++; }); return { g: e.g, axis: e.axis, p: o.map(a => n([a[0] / a[2], a[1] / a[2]])), w: o.map(() => 1), se: 0.8 * mm * Math.sqrt(Math.max(1, G / 8)) + 0.25 }; });
+    const map = (p, [u, w]) => { const k = 1 + p[8] * (u * u + w * w), x = u * k, y = w * k, d = p[6] * x + p[7] * y + 1; return [(p[0] * x + p[1] * y + p[2]) / d, (p[3] * x + p[4] * y + p[5]) / d]; };
+    const res = (p, z) => {
+      const r = []; cs.forEach((c, i) => c.img.forEach((q, j) => {
+        const m = map(p, q); let [X, Y] = c.ref[j]; if (c.free && j > 3) { const [a, , b] = c.ref; X = (a[0] + b[0]) / 2 + (j === 5 || j === 6 ? 1 : -1) * p[F]; Y = (a[1] + b[1]) / 2 + (j > 5 ? 1 : -1) * p[F + 1]; }
+        if (i) { const o = 12 + (i - 1) * 3, C = Math.cos(p[o]), S = Math.sin(p[o]); [X, Y] = [C * X - S * Y + p[o + 1], S * X + C * Y + p[o + 2]]; } r.push((m[0] - X) / sc, (m[1] - Y) / sc);
+      }));
+      const C = Math.cos(p[9]), S = Math.sin(p[9]); for (const e of es) {
+        const d = e.p.map(q => { const m = map(p, q); return e.axis ? C * m[0] + S * m[1] + p[10] : -S * m[0] + C * m[1] + p[11]; }), W = e.w.reduce((a, b) => a + b, 0), a = d.reduce((t, v, j) => t + v * e.w[j], 0) / W;
+        d.forEach((v, j) => r.push((v - a) * Math.sqrt(e.w[j]) / e.se)); r.push((a - z[e.g]) / Math.hypot(loose, e.se / Math.sqrt(W))); // straight within the photo; its place is shared
+      }
+      r.push(p[8] / 0.01); return r;
+    };
+    const nc = cs.reduce((s, c) => s + c.img.length * 2, 0); return { p, es, res, map, n, nc, fixed: vi === 0, step: p.map((_, i) => (i > 5 && i < 10) || (i > 11 && i < F && (i - 12) % 3 === 0) ? 1e-6 : 1e-4) };
+  });
+  const at = []; let N0 = 0; for (const v of V) { at.push(N0); N0 += v.p.length; } const T = N0 + count, z = Array(count).fill(0);
+  { const s = z.map(() => [0, 0]); for (const v of V) { const r = v.res(v.p, z); let i = v.nc; for (const e of v.es) { i += e.p.length; s[e.g][0] += r[i++] * Math.hypot(loose, e.se / Math.sqrt(e.p.length)); s[e.g][1]++; } } s.forEach((a, i) => { z[i] = a[1] ? a[0] / a[1] : 0; }); }
+  const cost = (P, z) => V.reduce((s, v, i) => s + v.res(P[i], z).reduce((a, x) => a + x * x, 0), 0);
+  const normal = () => {
+    const N = Array.from({ length: T }, () => new Float64Array(T)), g = new Float64Array(T);
+    V.forEach((v, vi) => {
+      const r = v.res(v.p, z), J = v.p.map((x, i) => { const q = [...v.p]; q[i] += v.step[i]; const s = v.res(q, z); return s.map((y, k) => (y - r[k]) / v.step[i]); }), o = at[vi], m = v.p.length;
+      for (let a = 0; a < m; a++) { for (let b = a; b < m; b++) { let s = 0; for (let k = 0; k < r.length; k++) s += J[a][k] * J[b][k]; N[o + a][o + b] += s; if (a !== b) N[o + b][o + a] += s; } let s = 0; for (let k = 0; k < r.length; k++) s += J[a][k] * r[k]; g[o + a] += s; }
+      let i = v.nc; for (const e of v.es) { i += e.p.length; const d = -1 / Math.hypot(loose, e.se / Math.sqrt(e.w.reduce((a, b) => a + b, 0))), t = N0 + e.g; N[t][t] += d * d; g[t] += d * r[i]; for (let a = 0; a < m; a++) { const c = d * J[a][i]; N[t][o + a] += c; N[o + a][t] += c; } i++; }
+      if (v.fixed) for (const a of [10, 11]) { for (let b = 0; b < T; b++) N[o + a][b] = N[b][o + a] = 0; N[o + a][o + a] = 1; g[o + a] = 0; }
+    });
+    for (let i = 0; i < T; i++) if (!N[i][i]) N[i][i] = 1; return [N.map(r => [...r]), [...g]];
+  };
+  let c = cost(V.map(v => v.p), z), lam = 1e-3;
+  for (let it = 0; it < 30; it++) {
+    const [N, g] = normal(), d = N.map((x, i) => Math.sqrt(x[i])); let ok = false, gain = 0;
+    for (let t = 0; t < 7 && !ok; t++) {
+      const y = solveLinear(N.map((x, i) => x.map((v, j) => v / d[i] / d[j] + (i === j ? lam : 0))), g.map((v, i) => -v / d[i])); if (!y) { lam = Math.max(lam, 1e-9) * 6; continue; }
+      const P = V.map((v, i) => v.p.map((x, j) => x + y[at[i] + j] / d[at[i] + j])), Z = z.map((x, i) => x + y[N0 + i] / d[N0 + i]), q = cost(P, Z);
+      if (q < c) { gain = (c - q) / c; V.forEach((v, i) => { v.p = P[i]; }); Z.forEach((x, i) => { z[i] = x; }); c = q; lam = Math.max(lam / 8, 1e-12); ok = true; } else lam = Math.max(lam, 1e-9) * 6;
+    }
+    if ((!ok || gain < 1e-6) && it > 3) break;
+    for (const v of V) { const r = v.res(v.p, z); let i = v.nc; for (const e of v.es) { for (let j = 0; j < e.p.length; j++) { const x = r[i++] / Math.sqrt(e.w[j]); e.w[j] = 1 / (1 + (x / 2.5) ** 2); } i++; } } c = cost(V.map(v => v.p), z);
+  }
+  const [N] = normal(), d = N.map((x, i) => Math.sqrt(x[i])), K = N.map((x, i) => x.map((v, j) => v / d[i] / d[j] + (i === j ? 1e-12 : 0))), used = V.reduce((s, v) => s + v.nc + v.es.reduce((a, e) => a + e.p.length + 1, 0), 0), s2 = Math.max(1, c / Math.max(1, used - T));
+  return V.map((v, vi) => ({
+    cam: new Camera(views[vi].W, views[vi].H, v.p.slice(0, 8), v.p[8]), theta: v.p[9], shift: [v.p[10], v.p[11]],
+    sigma(a, b) {
+      const f = q => { const A = v.map(q, v.n(a)), B = v.map(q, v.n(b)); return Math.hypot(A[0] - B[0], A[1] - B[1]); }, f0 = f(v.p), g = Array(T).fill(0); v.p.forEach((x, i) => { const q = [...v.p]; q[i] += v.step[i]; g[at[vi] + i] = (f(q) - f0) / v.step[i] / d[at[vi] + i]; });
+      const x = solveLinear(K, g); return x ? Math.sqrt(Math.max(0, s2 * g.reduce((s, w, i) => s + w * x[i], 0))) : Infinity;
+    },
+  }));
+}

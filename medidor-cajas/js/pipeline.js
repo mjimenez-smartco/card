@@ -1,7 +1,8 @@
 // Photo -> outline in millimetres.
 import { CARD, FRAME } from './card.js';
-import { solveCamera, lowerPlane, cameraTilt } from './solve.js';
-import { toGray, detectCards, segment, blurAt, edgeAt, fitLine, meet } from './vision.js';
+import { solveCamera, solveTogether, solveLinear, lowerPlane, cameraTilt } from './solve.js';
+import { fitPath, fitHole, flatten, resample, smooth } from './shape.js';
+import { toGray, detectCards, segment, blurAt, edgeAt } from './vision.js';
 
 export function simplify(P, eps) {
   if (P.length < 4) return P.map((_, i) => i);
@@ -53,11 +54,18 @@ function edges(V) {
 }
 const mainAngle = E => { let s = 0, c = 0; for (const e of E) { s += e.L * Math.sin(4 * e.ang); c += e.L * Math.cos(4 * e.ang); } return Math.atan2(s, c) / 4; };
 
-/**
- * opts: frame = [w, h] measured black frame; thickness = card thickness, mm; f35 = focal length (35 mm terms); square = the sheet has square corners;
- * tolerance = colour tolerance (null = automatic); cards = manual cards; picks = [{ x, y, keep }] photo points whose colour the user added to or took off the sheet; auto = false skips the floor check.
- */
-export function measure(img, opts = {}, progress = () => {}) {
+/** Sub-pixel boundary along a pixel contour: { p: photo px, ok }. The sheet lies to the right of the walk, whether the contour is its outline or a cutout. */
+function trueEdge(img, contour, k) {
+  const { data: D, width: w, height: h } = img, P = resample(smooth(contour, 3), 1.5 * k), n = P.length, reach = Math.max(2.5, 2.6 * k, 2 * (img.blur || 1)), soft = img.blur || 1;
+  const rgb = (x, y) => { x = Math.min(w - 1.001, Math.max(0, x - 0.5)); y = Math.min(h - 1.001, Math.max(0, y - 0.5)); const u = x | 0, v = y | 0, s = x - u, t = y - v, i = (v * w + u) * 4, j = i + w * 4; return [0, 1, 2].map(c => (D[i + c] * (1 - s) + D[i + 4 + c] * s) * (1 - t) + (D[j + c] * (1 - s) + D[j + 4 + c] * s) * t); };
+  const nrm = P.map((_, i) => { const a = P[(i + n - 2) % n], b = P[(i + 2) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]; }); // away from the sheet
+  const side = s => P.map((p, i) => rgb(p[0] + nrm[i][0] * reach * s, p[1] + nrm[i][1] * reach * s)), I = side(-1), O = side(1), med = (A, i) => [0, 1, 2].map(c => { const v = []; for (let k = -4; k <= 4; k++) v.push(A[(i + k + n) % n][c]); return v.sort((a, b) => a - b)[4]; });
+  const off = P.map((p, i) => { const a = med(I, i), v = med(O, i).map((c, q) => c - a[q]), m = Math.hypot(...v); if (m < 12) return null; return edgeAt((x, y) => { const c = rgb(x, y); return (c[0] * v[0] + c[1] * v[1] + c[2] * v[2]) / m; }, p[0], p[1], nrm[i][0], nrm[i][1], reach, m * Math.min(0.35, 0.4 / soft), 1); });
+  return P.map((p, i) => { const v = []; for (let k = -2; k <= 2; k++) { const o = off[(i + k + n) % n]; if (o !== null) v.push(o); } const m = v.length ? v.sort((a, b) => a - b)[v.length >> 1] : 0, o = off[i] !== null && Math.abs(off[i] - m) < 0.8 * k ? off[i] : m; return { p: [p[0] + nrm[i][0] * o, p[1] + nrm[i][1] * o], ok: v.length > 0 }; });
+}
+
+/** One photo: finds the card and the sheet and solves the camera. */
+function look(img, opts, picks, progress) {
   const G = toGray(img), found = opts.cards || detectCards(img, G);
   if (!found.length) return { error: 'nocard' };
   img.blur = Math.max(...found.map(c => blurAt(G, c.H))); // soft edges need a gentler threshold
@@ -68,10 +76,8 @@ export function measure(img, opts = {}, progress = () => {}) {
   });
   let sol = solveCamera(img.width, img.height, cards);
   progress('outline');
-  const seg = segment(img, found, opts.tolerance || null, opts);
-  const flat = s => { const l = lowerPlane(s.cam, opts.thickness ?? 0, opts.f35 || 26); return { ...s, cam: l.cam, height: l.Z }; };
-  const out = { cards: found, blur: img.blur, seg, solve: sol, opts };
-  if (!seg || seg.contour.length < 40) { sol = flat(sol); return { ...out, solve: sol, ...frame(img, sol, sol.theta, null), poly: null }; }
+  const seg = segment(img, found, opts.tolerance || null, { ...opts, picks }), out = { img, cards: found, refs: cards, blur: img.blur, seg };
+  if (!seg || seg.contour.length < 40) return { ...out, solve: sol, theta: sol.theta, E: null };
   let E = null, squared = false;
   for (const gate of opts.square === false ? [0] : [10, 4, 2, 1.2]) {
     E = outline(img, sol.cam, seg.contour); E.forEach(e => { e.pts = sampleEdge(img, sol.cam, e.a, e.b); });
@@ -81,105 +87,109 @@ export function measure(img, opts = {}, progress = () => {}) {
     if (run.length > 3) squared = true, sol = solveCamera(img.width, img.height, cards, run.map(e => ({ pts: e.pts, axis: Math.abs(Math.cos(e.ang - th)) > 0.7 ? 0 : 1 })), sol.cam, th);
     progress('refine');
   }
-  sol = flat(sol);
   E = outline(img, sol.cam, seg.contour); E.forEach(e => { e.pts = sampleEdge(img, sol.cam, e.a, e.b); });
-  const th = squared ? sol.theta : mainAngle(E), f = frame(img, sol, th, E);
-  return { ...out, solve: sol, ...f, scale: sol.cam.mmPerPx(img.width / 2, img.height / 2) };
+  return { ...out, solve: sol, theta: squared ? sol.theta : mainAngle(E), E };
 }
 
-/** Turns the solved plane into the sheet's own axes: x to the right in the photo, origin at the top-left. */
-function frame(img, sol, th, E) {
-  const { cam } = sol, c = cam.toMM(img.width / 2, img.height / 2), right = a => { const p = cam.toPx(...c), q = cam.toPx(c[0] + Math.cos(a), c[1] + Math.sin(a)); return q[0] - p[0]; };
-  let t = th; for (let k = 1; k < 4; k++) if (right(th + k * Math.PI / 2) > right(t)) t = th + k * Math.PI / 2;
-  const C = Math.cos(t), S = Math.sin(t), rot = p => [C * p[0] + S * p[1], -S * p[0] + C * p[1]];
-  let poly = null, o = [0, 0];
-  if (E) {
-    // Once the corners are clean, the short edges (slot ends) can be measured again along their full length.
-    for (let k = 0; k < 3; k++) {
-      poly = build(E.map(e => ({ ...e, a: rot(e.a), b: rot(e.b), mm: e.pts.map(p => rot(cam.toMM(...p))) })));
-      poly = tidy(poly);
-      E = edges(poly.map(p => [C * p[0] - S * p[1], S * p[0] + C * p[1]])); E.forEach(e => { e.pts = sampleEdge(img, cam, e.a, e.b); });
+const turn = (a, p) => [Math.cos(a) * p[0] + Math.sin(a) * p[1], -Math.sin(a) * p[0] + Math.cos(a) * p[1]];
+/** Of the sheet's four directions, the one that points right in the photo. */
+function upright(img, cam, th) {
+  const c = cam.toMM(img.width / 2, img.height / 2), right = a => { const p = cam.toPx(...c), q = cam.toPx(c[0] + Math.cos(a), c[1] + Math.sin(a)); return q[0] - p[0]; };
+  let t = th; for (let k = 1; k < 4; k++) if (right(th + k * Math.PI / 2) > right(t)) t = th + k * Math.PI / 2; return t;
+}
+
+/** Lines up photo v's outline with the reference outline R (mm). Returns the quarter turn and the affine map, or null when it is not the same box. */
+function align(v, R, ref) {
+  const n = R.length, flat = v.seg.contour.map(p => v.solve.cam.toMM(...p)), S = resample(flat, size(flat).w / 110), out = [], big = Math.max(size(R).w, size(R).h);
+  const near = p => { let b = null, m = 1e12; for (let i = 0; i < n; i++) { const a = R[i], q = R[(i + 1) % n], x = q[0] - a[0], y = q[1] - a[1], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))), X = a[0] + u * x, Y = a[1] + u * y, d = (X - p[0]) ** 2 + (Y - p[1]) ** 2; if (d < m) { m = d; const l = Math.hypot(x, y) || 1; b = [X, Y, y / l, -x / l]; } } return [b, Math.sqrt(m)]; };
+  const card = (m, th) => turn(th, m.solve.cam.toMM(...m.cards[0].img[0]));
+  for (let k = 0; k < 4; k++) {
+    const th = v.angle + k * Math.PI / 2, Q = S.map(p => turn(th, p)), a = size(Q), b = size(R), sx = b.w / a.w, sy = b.h / a.h; if (Math.abs(sx - 1) > 0.08 || Math.abs(sy - 1) > 0.08) continue;
+    let A = [sx, 0, b.x0 - a.x0 * sx, 0, sy, b.y0 - a.y0 * sy]; const go = p => [A[0] * p[0] + A[1] * p[1] + A[2], A[3] * p[0] + A[4] * p[1] + A[5]]; let d = [];
+    for (let it = 0; it < 8; it++) {
+      const M = Q.map(p => [p, ...near(go(p))]); d = M.map(m => m[2]).sort((x, y) => x - y); const lim = Math.max(2, d[Math.floor(d.length * 0.8)] * 1.5), N = Array.from({ length: 6 }, () => Array(6).fill(0)), g = Array(6).fill(0);
+      for (const [p, q, e] of M) if (e < lim) { const J = [q[2] * p[0] / big, q[2] * p[1] / big, q[2], q[3] * p[0] / big, q[3] * p[1] / big, q[3]], r = q[2] * q[0] + q[3] * q[1]; for (let i = 0; i < 6; i++) { g[i] += J[i] * r; for (let j = 0; j < 6; j++) N[i][j] += J[i] * J[j]; } }
+      for (let i = 0; i < 6; i++) N[i][i] += 1e-6; const s = solveLinear(N, g); if (!s) break; A = [s[0] / big, s[1] / big, s[2], s[3] / big, s[4] / big, s[5]];
     }
-    o = [Math.min(...poly.map(p => p[0])), Math.min(...poly.map(p => p[1]))]; poly = poly.map(p => [p[0] - o[0], p[1] - o[1]]);
-  } else { const q = rot(c); o = [q[0] - 300, q[1] - 200]; }
-  const toMM = (x, y) => { const p = rot(cam.toMM(x, y)); return [p[0] - o[0], p[1] - o[1]]; };
-  const toPx = (X, Y) => { X += o[0]; Y += o[1]; return cam.toPx(C * X - S * Y, S * X + C * Y); };
-  return { poly, toMM, toPx, angle: t };
+    // Boxes are often symmetric: the card, which should not have moved, settles which way round.
+    const c = go(card(v, th)), c0 = card(ref, ref.angle), moved = Math.hypot(c[0] - c0[0], c[1] - c0[1]); out.push({ k, th, A, go, mid: d[d.length >> 1], tail: d[Math.floor(d.length * 0.9)], moved });
+  }
+  const good = out.filter(o => o.mid < 1.5 + big * 0.002 && o.tail < 4 + big * 0.012); if (!good.length) return null;
+  const m = Math.min(...good.map(o => o.mid)); return good.filter(o => o.mid < m * 1.6 + 0.8).sort((a, b) => (a.moved > 25) - (b.moved > 25) || (a.moved > 25 ? a.mid - b.mid : a.moved - b.moved))[0];
 }
 
-/** Drops vertices that are noise rather than cardboard: slivers under 0.7 mm, and ripples under 1.7 mm made of short pieces. */
-function tidy(P) {
-  const fine = new Set(simplify(P, 0.7)), coarse = new Set(simplify(P, 1.7)), n = P.length, L = i => Math.hypot(P[(i + 1) % n][0] - P[i % n][0], P[(i + 1) % n][1] - P[i % n][1]);
-  return P.filter((_, i) => fine.has(i) && (coarse.has(i) || Math.min(L(i), L(i + n - 1)) > 7));
-}
+/** How much a photo can be trusted: large, sharp card, little tilt, whole sheet in view. Higher is better. */
+const trust = (v, f35) => { const c = v.cards[0].img, px = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]); return px / (1 + 0.6 * Math.max(0, v.blur - 1.2)) / (1 + cameraTilt(v.solve.cam, f35).deg / 40) * (v.seg?.touchesBorder ? 0.2 : 1) * (v.E ? 1 : 0.01); };
 
-function build(E) {
-  const line = e => {
-    let c = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], d = [(e.b[0] - e.a[0]) / e.L, (e.b[1] - e.a[1]) / e.L], ok = false;
-    if (e.mm.length > 5) { const f = fitLine(e.mm, 0.3); if (f.n > e.mm.length * 0.5 && Math.abs(f.d[0] * d[0] + f.d[1] * d[1]) > 0.985) { c = f.c; d = f.d; ok = true; } }
-    if (e.L > 5 && Math.abs(wrap90(Math.atan2(d[1], d[0]))) < (ok ? 1.2 : 6) * deg) d = Math.abs(d[0]) > Math.abs(d[1]) ? [1, 0] : [0, 1];
-    return { ...e, c, d, ok };
+/**
+ * imgs: one photo or several of the same sheet. opts: frame = [w, h] measured black frame; thickness = card thickness, mm; f35 = focal length (35 mm terms), one or one per photo; square = the sheet has square corners;
+ * tolerance = colour tolerance (null = automatic); cards = manual cards for the first photo; auto = false skips the floor check;
+ * picks = [{ x, y, keep }] (one photo) or [{ pts: [[x, y] | null per photo], keep }]: points whose colour the user added to or took off the sheet; shown = photo to use as the base.
+ */
+export function measure(imgs, opts = {}, progress = () => {}) {
+  imgs = Array.isArray(imgs) ? imgs : [imgs]; const f35 = i => (Array.isArray(opts.f35) ? opts.f35[i] : opts.f35) || 26, skipped = [], views = [];
+  imgs.forEach((img, i) => {
+    progress('card', i); const picks = (opts.picks || []).map(p => p.pts ? p.pts[i] && { x: p.pts[i][0], y: p.pts[i][1], keep: p.keep } : i === 0 && p).filter(Boolean);
+    const v = look(img, { ...opts, cards: i === 0 ? opts.cards : null }, picks, s => progress(s, i)); if (v.error) skipped.push({ i, why: v.error }); else views.push({ ...v, i, angle: upright(img, v.solve.cam, v.theta) });
+  });
+  if (!views.length) return { error: 'nocard' };
+  const best = views.find(v => v.i === opts.shown && v.E) || views.reduce((a, b) => trust(b, f35(b.i)) > trust(a, f35(a.i)) ? b : a); let set = [best];
+  let R = null;
+  if (best.E && views.length > 1) {
+    progress('join'); R = resample(best.seg.contour.map(p => turn(best.angle, best.solve.cam.toMM(...p))), 3); best.go = p => p; best.th = best.angle; best.off = [0, 0];
+    for (const v of views) if (v !== best) { const a = v.E && align(v, R, best); if (!a) { skipped.push({ i: v.i, why: 'other' }); continue; } v.go = a.go; v.th = a.th; const c = turn(a.th, v.solve.cam.toMM(v.img.width / 2, v.img.height / 2)), d = a.go(c); v.off = [d[0] - c[0], d[1] - c[1]]; set.push(v); }
+  }
+  let sol = set.map(v => ({ ...v.solve, theta: v.th ?? v.angle, shift: [0, 0] }));
+  if (set.length > 1) {
+    // The same edge seen in several photos: same direction, same side, nearly the same place.
+    const G = []; for (const v of set) v.lines = v.E.filter(e => e.pts.length > 7 && e.L > 18).map(e => {
+      const a = v.go(turn(v.th, e.a)), b = v.go(turn(v.th, e.b)), d = [b[0] - a[0], b[1] - a[1]], axis = Math.abs(d[0]) > Math.abs(d[1]) ? 0 : 1; if (Math.abs(d[1 - axis]) > 0.06 * Math.abs(d[axis])) return null;
+      const way = Math.sign(d[axis]), at = (a[1 - axis] + b[1 - axis]) / 2, lo = Math.min(a[axis], b[axis]), hi = Math.max(a[axis], b[axis]); let g = G.findIndex(q => q.axis === axis && q.way === way && Math.abs(q.at - at) < 3.5 && Math.min(q.hi, hi) - Math.max(q.lo, lo) > 0.5 * Math.min(q.hi - q.lo, hi - lo));
+      if (g < 0) { g = G.length; G.push({ axis, way, at, lo, hi }); } return { pts: e.pts, axis, g };
+    }).filter(Boolean);
+    if (G.length > 3) sol = solveTogether(set.map(v => ({ W: v.img.width, H: v.img.height, cards: v.refs, cam: v.solve.cam, theta: v.th, shift: v.off, edges: v.lines })), G.length, 0.25 + 0.0012 * Math.max(size(R).w, size(R).h));
+  }
+  set.forEach((v, n) => { const s = sol[n], l = lowerPlane(s.cam, opts.thickness ?? 0, f35(v.i)), q = 1 + (opts.thickness ?? 0) / l.Z; v.fin = { ...s, cam: l.cam, height: l.Z }; const sh = s.shift.map(x => x * q); v.mm = (x, y) => { const p = turn(s.theta, l.cam.toMM(x, y)); return [p[0] + sh[0], p[1] + sh[1]]; }; v.px = (X, Y) => l.cam.toPx(...turn(-s.theta, [X - sh[0], Y - sh[1]])); });
+
+  let poly = null, holes = [], fit = 0, o = best.mm(best.img.width / 2, best.img.height / 2).map((v, i) => v - [300, 200][i]); const snap = opts.square !== false;
+  if (best.E) {
+    progress('shape'); for (const v of set) { v.rim = trueEdge(v.img, v.seg.contour, v.seg.step).map(q => v.mm(...q.p)); v.cuts = v.seg.holes.map(c => trueEdge(v.img, c, v.seg.step).map(q => v.mm(...q.p))); }
+    const rim = merge(best.rim, set.filter(v => v !== best).map(v => v.rim)), f = fitPath(rim, { snap }); poly = f.pts; fit = f.rms;
+    const H = []; for (const v of set) for (const c of v.cuts) { const s = size(c), m = [s.x0 + s.w / 2, s.y0 + s.h / 2], g = H.find(h => !h.from.includes(v) && Math.hypot(h.m[0] - m[0], h.m[1] - m[1]) < 6 && Math.abs(h.s.w - s.w) < 8 && Math.abs(h.s.h - s.h) < 8); if (g) { g.all.push(c); g.from.push(v); } else H.push({ m, s, all: [c], from: [v] }); }
+    H.sort((a, b) => b.all.length - a.all.length); const over = (a, b) => Math.min(a.x0 + a.w, b.x0 + b.w) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y0 + a.h, b.y0 + b.h) - Math.max(a.y0, b.y0) > 1;
+    holes = tidyHoles(H.filter((h, i) => h.all.length * 2 >= set.length && !H.slice(0, i).some(q => over(q.s, h.s) && q.s.w * q.s.h >= h.s.w * h.s.h * 0.5)).map(h => fitHole(merge(h.all[0], h.all.slice(1)))));
+    const s = size(poly); o = [s.x0, s.y0]; const move = p => [p[0] - o[0], p[1] - o[1], ...(p[2] ? [p[2]] : [])]; poly = poly.map(move); holes = holes.map(h => h.c ? { ...h, c: move(h.c) } : { ...h, pts: h.pts.map(move) });
+  }
+  const own = v => ({ toMM: (x, y) => { const p = v.mm(x, y); return [p[0] - o[0], p[1] - o[1]]; }, toPx: (X, Y) => v.px(X + o[0], Y + o[1]) });
+  return {
+    img: best.img, shown: best.i, used: set.map(v => v.i).sort((a, b) => a - b), skipped, cards: best.cards, blur: best.blur, seg: best.seg, solve: best.fin, opts, f35: f35(best.i), poly, holes, fit, ...own(best), angle: best.fin.theta,
+    toPxAll: (X, Y) => { const r = imgs.map(() => null); for (const v of set) r[v.i] = v.px(X + o[0], Y + o[1]); return r; }, scale: best.fin.cam.mmPerPx(best.img.width / 2, best.img.height / 2),
   };
-  let F = E.map(line);
-  // A narrow slot ends square: replace whatever stubs join its two sides with one end at the deepest point.
-  for (let i = 0; i < F.length && F.length > 6; i++) for (let k = 2; k < 6; k++) {
-    const n = F.length, p = F[i], q = F[(i + k) % n]; if (n - k < 4) break;
-    const w = Math.abs((q.c[0] - p.c[0]) * p.d[1] - (q.c[1] - p.c[1]) * p.d[0]), mid = Array.from({ length: k - 1 }, (_, j) => F[(i + 1 + j) % n]);
-    const dir = [(p.b[0] - p.a[0]) / p.L, (p.b[1] - p.a[1]) / p.L], back = dir[0] * (q.b[0] - q.a[0]) + dir[1] * (q.b[1] - q.a[1]);
-    if (w > 14 || back > 0 || p.L < 2 * w || q.L < 2 * w || Math.abs(p.d[0] * q.d[1] - p.d[1] * q.d[0]) > 0.05 || mid.some(e => e.L > 1.5 * w)) continue;
-    const V = mid.flatMap(e => [e.a, e.b]).map(v => v[0] * dir[0] + v[1] * dir[1]), t = Math.max(...V); if (t - Math.min(...V) > 1.5 * w + 1) continue;
-    const at = l => { const g = l.d[0] * dir[0] + l.d[1] * dir[1], u = (t - l.c[0] * dir[0] - l.c[1] * dir[1]) / g; return [l.c[0] + l.d[0] * u, l.c[1] + l.d[1] * u]; }, a = at(p), b = at(q);
-    p.b = a; q.a = b; for (const e of [p, q]) e.L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), end = { a, b, L, mm: [], c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] };
-    if (k > 2) { mid.forEach(e => F.splice(F.indexOf(e), 1)); F.splice(F.indexOf(p) + 1, 0, end); }
-    break;
-  }
-  // Blur cuts corners: drop a short stub when its neighbours meet right next to it.
-  for (let again = true; again && F.length > 4;) {
-    again = false;
-    for (const e of F.filter(e => e.L < 11).sort((a, b) => a.L - b.L)) {
-      const i = F.indexOf(e), n = F.length, p = F[(i + n - 1) % n], q = F[(i + 1) % n], s = Math.abs(p.d[0] * q.d[1] - p.d[1] * q.d[0]);
-      const x = s > 0.3 && p.L > e.L && q.L > e.L * 0.6 && meet(p.c, [p.c[0] + p.d[0], p.c[1] + p.d[1]], q.c, [q.c[0] + q.d[0], q.c[1] + q.d[1]]);
-      if (!x) continue;
-      const u = Math.max(0, Math.min(1, ((x[0] - e.a[0]) * (e.b[0] - e.a[0]) + (x[1] - e.a[1]) * (e.b[1] - e.a[1])) / (e.L * e.L || 1)));
-      if (Math.hypot(e.a[0] + u * (e.b[0] - e.a[0]) - x[0], e.a[1] + u * (e.b[1] - e.a[1]) - x[1]) > 2.4) continue;
-      p.b = q.a = [x[0], x[1]]; p.L = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]); q.L = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]);
-      F.splice(i, 1); again = true; break;
-    }
-  }
-  // Remove small bumps (dirt, torn flute) sitting on one straight edge.
-  for (let i = 0; i < F.length && F.length > 6; i++) for (let k = 3; k > 1; k--) {
-    const n = F.length, p = F[i], q = F[(i + k) % n], mid = Array.from({ length: k - 1 }, (_, j) => F[(i + 1 + j) % n]), dist = v => Math.abs((v[0] - p.c[0]) * p.d[1] - (v[1] - p.c[1]) * p.d[0]);
-    if (n - k < 4 || p.L < 15 || q.L < 15 || Math.abs(p.d[0] * q.d[1] - p.d[1] * q.d[0]) > 0.03 || (p.b[0] - p.a[0]) * (q.b[0] - q.a[0]) + (p.b[1] - p.a[1]) * (q.b[1] - q.a[1]) < 0) continue;
-    if (dist(q.c) > 0.9 || mid.some(e => e.L > 14 || dist(e.a) > 2 || dist(e.b) > 2)) continue;
-    p.b = q.a = mid[0].a; mid.forEach(e => F.splice(F.indexOf(e), 1)); i = -1; break;
-  }
-  // The end of a slot is square to its two sides.
-  F.forEach((e, i) => {
-    const p = F[(i + F.length - 1) % F.length], q = F[(i + 1) % F.length];
-    if (e.L > 25 || p.L < 2 * e.L || q.L < 2 * e.L || Math.abs(p.d[0] * q.d[1] - p.d[1] * q.d[0]) > 0.05 || Math.abs(p.d[0] * e.d[0] + p.d[1] * e.d[1]) > 0.5) return;
-    const m = e.mm.length > 5 ? e.mm : [e.a, e.b], t = m.map(v => v[0] * p.d[0] + v[1] * p.d[1]).sort((a, b) => a - b)[m.length >> 1], o = e.c[0] * -p.d[1] + e.c[1] * p.d[0];
-    e.d = [-p.d[1], p.d[0]]; e.c = [t * p.d[0] - o * p.d[1], t * p.d[1] + o * p.d[0]];
-  });
-  // Join consecutive pieces of the same straight edge.
-  for (let i = 0; F.length > 4 && i < F.length; i++) {
-    const p = F[i], q = F[(i + 1) % F.length], s = Math.abs(p.d[0] * q.d[1] - p.d[1] * q.d[0]), off = Math.abs((q.c[0] - p.c[0]) * p.d[1] - (q.c[1] - p.c[1]) * p.d[0]);
-    const along = (p.b[0] - p.a[0]) * (q.b[0] - q.a[0]) + (p.b[1] - p.a[1]) * (q.b[1] - q.a[1]);
-    if (s < 0.03 && off < 0.9 && along > 0) {
-      const e = { a: p.a, b: q.b, mm: [...p.mm, ...q.mm] }; e.L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
-      F[i] = line(e); F.splice((i + 1) % F.length, 1); i = -1;
-    }
-  }
-  const pt = l => [l.c, [l.c[0] + l.d[0], l.c[1] + l.d[1]]];
-  return F.map((q, i) => {
-    const p = F[(i + F.length - 1) % F.length], v = q.a, x = Math.abs(p.d[0] * q.d[1] - p.d[1] * q.d[0]) > 0.1 && meet(...pt(p), ...pt(q));
-    if (x && Math.hypot(x[0] - v[0], x[1] - v[1]) < 7) return [x[0], x[1]];
-    const proj = l => { const t = (v[0] - l.c[0]) * l.d[0] + (v[1] - l.c[1]) * l.d[1]; return [l.c[0] + l.d[0] * t, l.c[1] + l.d[1] * t]; }, a = proj(p), b = proj(q);
-    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  });
 }
 
-export function size(pts) { const x = pts.map(p => p[0]), y = pts.map(p => p[1]); return { x0: Math.min(...x), y0: Math.min(...y), w: Math.max(...x) - Math.min(...x), h: Math.max(...y) - Math.min(...y) }; }
+/** One boundary from several photos: the first one's, moved at every point to the middle of what all of them saw. */
+function merge(A, others) {
+  if (!others.length) return A; const n = A.length, grids = others.map(B => { const g = new Map(); B.forEach((p, i) => { const k = Math.floor(p[0] / 6) + ',' + Math.floor(p[1] / 6); if (!g.has(k)) g.set(k, []); g.get(k).push(i); }); return g; });
+  const off = A.map((p, i) => {
+    const a = A[(i + n - 2) % n], b = A[(i + 2) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, v = [0];
+    others.forEach((B, k) => { let m = 1e9, o = null; const x = Math.floor(p[0] / 6), y = Math.floor(p[1] / 6), N = B.length; for (let u = -1; u < 2; u++) for (let w = -1; w < 2; w++) for (const j of grids[k].get((x + u) + ',' + (y + w)) || []) { const q = B[j], e = B[(j + 1) % N], f = B[(j + N - 1) % N]; if ((e[0] - f[0]) * (b[0] - a[0]) + (e[1] - f[1]) * (b[1] - a[1]) <= 0) continue; const X = q[0] - p[0], Y = q[1] - p[1], t = Math.abs(X * ny - Y * nx), s = X * nx + Y * ny; if (Math.abs(s) < 5 && t < 2 && t + Math.abs(s) * 0.3 < m) { m = t + Math.abs(s) * 0.3; o = s; } } if (o !== null) v.push(o); });
+    v.sort((x, y) => x - y); const h = v.length >> 1; return [nx, ny, v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2];
+  });
+  return A.map((p, i) => { let s = 0, w = 0; for (let k = -2; k <= 2; k++) { const g = 3 - Math.abs(k); s += off[(i + k + n) % n][2] * g; w += g; } return [p[0] + off[i][0] * s / w, p[1] + off[i][1] * s / w]; });
+}
+
+/** Cutouts come in sets: near-equal circles get one radius, and centres that almost line up do. */
+function tidyHoles(H) {
+  const mid = h => { if (h.c) return h.c; const s = size(h.pts); return [s.x0 + s.w / 2, s.y0 + s.h / 2]; }, group = (A, f, tol) => { const S = [...A].sort((a, b) => f(a) - f(b)), out = []; for (const a of S) { const g = out.at(-1); if (g && f(a) - f(g[0]) < tol) g.push(a); else out.push([a]); } return out; };
+  for (const g of group(H.filter(h => h.c), h => h.r, 1.2)) { const r = g.reduce((s, h) => s + h.r, 0) / g.length; g.forEach(h => { h.r = r; }); }
+  for (const k of [0, 1]) for (const g of group(H, h => mid(h)[k], 1.8)) { const m = g.reduce((s, h) => s + mid(h)[k], 0) / g.length; for (const h of g) { const d = m - mid(h)[k]; if (h.c) h.c = h.c.map((v, i) => i === k ? v + d : v); else h.pts = h.pts.map(p => p.map((v, i) => i === k ? v + d : v)); } }
+  // Same shape and nearly the same size: cut with the same tool.
+  const box = h => size(h.pts), R = H.filter(h => h.pts && h.pts.length === 4 && h.pts.every((p, i) => { const q = h.pts[(i + 1) % 4]; return Math.min(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])) < 0.01; }));
+  const round = h => h.pts.some(p => p[2]); for (const u of [false, true]) for (const k of ['w', 'h']) for (const g of group(R.filter(h => round(h) === u), h => box(h)[k], 2)) { const v = g.reduce((s, h) => s + box(h)[k], 0) / g.length; for (const h of g) { const b = box(h), i = k === 'w' ? 0 : 1, c = i ? b.y0 + b.h / 2 : b.x0 + b.w / 2, d = (v - b[k]) / 2; if (!u) h.pts = h.pts.map(p => p.map((x, j) => j === i ? x + Math.sign(x - c) * d : x)); } }
+  return H;
+}
+
+export function size(P) { const pts = P.some(p => p[2]) ? flatten(P) : P, x = pts.map(p => p[0]), y = pts.map(p => p[1]); return { x0: Math.min(...x), y0: Math.min(...y), w: Math.max(...x) - Math.min(...x), h: Math.max(...y) - Math.min(...y) }; }
 
 /** Expected error (about 95 %) of the overall width and height, mm. */
 export function uncertainty(m, W, H) {
@@ -193,7 +203,7 @@ export function uncertainty(m, W, H) {
 
 /** Photo quality: [{ id, level: 0 good | 1 fair | 2 poor, value, dir }]. It never blocks; it tells the user whether to retake. */
 export function checkPhoto(img, m) {
-  const out = [], W = img.width, H = img.height, tilt = cameraTilt(m.solve.cam, m.opts.f35 || 26), [x, y] = tilt.move, c = m.seg?.contour, one = m.cards.length === 1;
+  const out = [], W = img.width, H = img.height, tilt = cameraTilt(m.solve.cam, m.f35), [x, y] = tilt.move, c = m.seg?.contour, one = m.cards.length === 1;
   out.push({ id: 'tilt', level: tilt.deg > 20 ? 2 : tilt.deg > 12 ? 1 : 0, value: tilt.deg, dir: Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up') });
   if (m.poly && c) {
     let x0 = W, y0 = H, x1 = 0, y1 = 0; for (const [u, v] of c) { x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
