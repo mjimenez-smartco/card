@@ -15,6 +15,8 @@ export function fluteFromCount(n) {
 }
 
 /** Nominal outer size of the black frame: the part that sets the scale, and what the user measures. */
+/** What the frame of the cards printed so far really measures, mm: used until the user types another size. Paper prints come out at the drawn size. */
+export const PRINTED = [79, 49];
 export const FRAME = { w: CARD.w - 2 * CARD.margin, h: CARD.h - 2 * CARD.margin };
 
 const { w, h, margin: m, band: b, quiet: q, cols, rows } = CARD;

@@ -37,26 +37,23 @@
 <label class="chk"><input type="checkbox" id="dims"><span data-t="dims"></span></label>
 <div class="acts"><button class="b p" id="dxf" data-t="dxf"></button><button class="b" id="svg" data-t="svg"></button><button class="b" id="copy" data-t="copy"></button><button class="b" id="clear" data-t="clear"></button></div>
 <p class="note" id="saved" role="status"></p></section>
-<section class="card done"><h2 data-t="adjH"></h2><p class="k" data-t="adjP"></p>
-<label class="f"><span data-t="what"></span><select id="what"></select></label>
-<div class="inl"><label class="f"><span class="lt"><span data-t="real"></span><button type="button" class="tip" data-tip="realTip" aria-label="Info">i</button></span><span class="unit"><input id="real" type="number" inputmode="decimal" step="any" min="0"><span class="u"></span></span></label><button class="b" id="apply" data-t="apply"></button></div><p class="note" id="tapeMsg" role="status"></p></section>
 <details class="card done"><summary data-t="optH"></summary>
 <div class="chk"><label><input type="checkbox" id="square" checked><span data-t="square"></span></label><button type="button" class="tip" data-tip="squareTip" aria-label="Info">i</button></div>
 <div class="f"><span class="lt"><label for="tol" data-t="tol"></label><button type="button" class="tip" data-tip="tolTip" aria-label="Info">i</button><output id="tolV"></output></span><input type="range" id="tol" min="4" max="60" step="1"></div>
-<div class="acts"><button class="b" id="redo" data-t="redo"></button></div><p class="note" data-t="redoNote"></p></details>
-<section class="card"><h2 data-t="cardH"></h2><div class="cprev" id="cprev"></div><p class="k" data-t="cardP"></p>
-<div class="acts"><button class="b" id="mf" data-t="mf"></button><button class="b" data-stl="full" data-t="stlFull"></button><button class="b" data-stl="base" data-t="stlBase"></button><button class="b" data-stl="ink" data-t="stlInk"></button><button class="b" id="pdf" data-t="pdf"></button></div>
+<div class="acts"><button class="b" id="redo" data-t="redo"></button></div><p class="note" data-t="redoNote"></p>
+<h3 data-t="setCard"></h3>
 <label class="f"><span data-t="kind"></span><select id="thick"><option value="1" data-t="kind3d"></option><option value="0" data-t="kindPaper"></option></select></label>
 <p class="k fr" id="frameP"></p>
 <div class="row"><label class="f"><span class="lt"><span data-t="cardW"></span><button type="button" class="tip" data-tip="cardTip" aria-label="Info">i</button></span><span class="unit"><input id="fw" type="number" inputmode="decimal" step="0.01"><span>mm</span></span></label>
 <label class="f"><span class="lt"><span data-t="cardHt"></span></span><span class="unit"><input id="fh" type="number" inputmode="decimal" step="0.01"><span>mm</span></span></label></div>
+<h3 data-t="adjH"></h3><p class="k" data-t="adjP"></p>
+<label class="f"><span data-t="what"></span><select id="what"></select></label>
+<div class="inl"><label class="f"><span class="lt"><span data-t="real"></span><button type="button" class="tip" data-tip="realTip" aria-label="Info">i</button></span><span class="unit"><input id="real" type="number" inputmode="decimal" step="any" min="0"><span class="u"></span></span></label><button class="b" id="apply" data-t="apply"></button></div><p class="note" id="tapeMsg" role="status"></p>
+</details>
+<section class="card"><h2 data-t="cardH"></h2><div class="cprev" id="cprev"></div><p class="k" data-t="cardP"></p>
+<div class="acts"><button class="b" id="mf" data-t="mf"></button><button class="b" data-stl="full" data-t="stlFull"></button><button class="b" data-stl="base" data-t="stlBase"></button><button class="b" data-stl="ink" data-t="stlInk"></button><button class="b" id="pdf" data-t="pdf"></button></div>
 <details class="how"><summary data-t="printH"></summary><ul id="print"></ul></details></section>
 </div></main>
-<dialog id="ask" aria-labelledby="askH"><form method="dialog"><h2 id="askH" data-t="askH"></h2><p class="k" data-t="askP"></p>
-<label class="f"><span data-t="what"></span><select id="what2"></select></label>
-<label class="f"><span data-t="real"></span><span class="unit"><input id="real2" type="number" inputmode="decimal" step="any" min="0"><span class="u"></span></span></label>
-<p class="note bad" id="askMsg" role="alert"></p>
-<div class="acts"><button class="b p" id="askOk" type="button" data-t="askOk"></button><button class="b" id="askSkip" type="button" data-t="askSkip"></button><button class="b" id="askNo" type="button" data-t="cancel"></button></div></form></dialog>
 <dialog id="camera" aria-labelledby="camH"><h2 id="camH" data-t="camH"></h2><p class="k" id="camHint" role="status"></p>
 <div class="live" id="live" hidden><video id="video" playsinline muted autoplay></video><button type="button" id="snap" data-l="snap"></button></div>
 <div id="strip"></div>

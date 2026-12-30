@@ -5,9 +5,9 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
 (async () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pick-')), 'p.jpg'); execFileSync('python3', [path.join(__dirname, 'render.py'), f, 1, 1, 10], { env: { ...process.env, OBJECT: '150,60,110' } }); // a purple thing against the box
   await new Promise(r => srv.listen(0, r)); const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1280, height: 900 }, locale: 'en-US', acceptDownloads: true }), errs = []; p.setDefaultTimeout(25000); p.on('pageerror', e => errs.push(String(e)));
-  await p.goto(`http://localhost:${srv.address().port}/`); await p.setInputFiles('#file', f); await p.waitForSelector('[data-stage=done]'); await p.waitForTimeout(400);
+  await p.addInitScript(() => localStorage.getItem('sco-medidor') || localStorage.setItem('sco-medidor', '{"v":2,"size":[80,50]}')); await p.goto(`http://localhost:${srv.address().port}/`); await p.setInputFiles('#file', f); await p.waitForSelector('[data-stage=done]'); await p.waitForTimeout(400);
   const size = async () => (await p.textContent('#big')).replace(/,/g, '').match(/[\d.]+/g).map(Number), idle = async () => { await p.waitForFunction(() => document.getElementById('busy').hidden); await p.waitForTimeout(200); }, is = async (w, h) => { const s = await size(); assert(Math.abs(s[0] - w) < 2.5 && Math.abs(s[1] - h) < 2.5, `${s} instead of ${w},${h}`); };
-  const dxf = async () => { await p.click('#dxf'); if (await p.locator('#ask[open]').count()) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#askSkip')]); return fs.readFileSync(await d.path(), 'latin1'); } };
+  const dxf = async () => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#dxf')]); return fs.readFileSync(await d.path(), 'latin1'); };
   const shot = n => out && p.screenshot({ path: path.join(out, n + '.png'), fullPage: true });
   await is(1032, 454); await shot('pick-1'); const box = await p.locator('#cv').boundingBox(), g = 1032 * 0.04 + 10, k = Math.min(box.width / (1032 + 2 * g), box.height / (454 + 2 * g)) * 0.97, at = (X, Y) => [box.x + box.width / 2 + (X - 516) * k, box.y + box.height / 2 + (Y - 227) * k];
   // A circle drawn by hand has to survive the clicks.

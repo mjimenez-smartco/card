@@ -76,7 +76,7 @@ function look(img, opts, picks, progress) {
     return { img: c.img, free: true, ref: c.ref.map((p, i) => i < 4 ? [x + Math.sign(p[0] - x) * w / 2, y + Math.sign(p[1] - y) * h / 2] : p) };
   });
   const F = opts.exif, r = Math.max(img.width, img.height) / Math.min(img.width, img.height), whole = [4 / 3, 3 / 2, 16 / 9].some(v => Math.abs(r / v - 1) < 0.01); // a cropped photo no longer tells where the lens pointed
-  const prior = { f35: F, known: F && whole, slack: opts.frame ? 0.002 : 0.004 }; let sol = solveCamera(img.width, img.height, cards, [], null, 0, prior);
+  const prior = { f35: F, known: F && whole, slack: opts.frame && opts.measured !== false ? 0.002 : 0.004 }; let sol = solveCamera(img.width, img.height, cards, [], null, 0, prior);
   progress('outline');
   const seg = segment(img, found, opts.tolerance || null, { ...opts, picks }), out = { img, cards: found, refs: cards, prior, blur: img.blur, seg };
   if (!seg || seg.contour.length < 40) return { ...out, solve: sol, theta: sol.theta, E: null };
@@ -124,7 +124,7 @@ function align(v, R, ref) {
 const trust = (v, f35) => { const c = v.cards[0].img, px = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]); return px / (1 + 0.6 * Math.max(0, v.blur - 1.2)) / (1 + cameraTilt(v.solve.cam, f35).deg / 40) * (v.seg?.touchesBorder ? 0.2 : 1) * (v.E ? 1 : 0.01); };
 
 /**
- * imgs: one photo or several of the same sheet. opts: frame = [w, h] measured black frame; thickness = card thickness, mm; f35 = focal length (35 mm terms), one or one per photo; square = the sheet has square corners;
+ * imgs: one photo or several of the same sheet. opts: frame = [w, h] black frame of the card; measured = false when that is only the usual size; thickness = card thickness, mm; f35 = focal length (35 mm terms), one or one per photo; square = the sheet has square corners;
  * tolerance = colour tolerance (null = automatic); cards = manual cards for the first photo; auto = false skips the floor check;
  * sym = 'auto' | 'xy' | 'x' | 'y' | 'none' (default): which halves of the sheet must match, see symmetry.js;
  * picks = [{ x, y, keep }] (one photo) or [{ pts: [[x, y] | null per photo], keep }]: points whose colour the user added to or took off the sheet; shown = photo to use as the base.
@@ -209,7 +209,7 @@ export function size(P) { const pts = P.some(p => p[2]) ? flatten(P) : P, x = pt
 /** Expected error (about 95 %) of the overall width and height, mm. */
 export function uncertainty(m, W, H) {
   // Cards from one printer share its size error, so more cards do not average it out.
-  const tol = m.opts.frame ? 0.1 : 0.25;
+  const tol = m.opts.frame && m.opts.measured !== false ? 0.1 : 0.25;
   // Blur shifts every edge, the card's included; the factor comes from blurred test photos.
   const soft = Math.max(0, m.blur - 1.5) * m.scale * 4;
   // Flaps that spring up a few millimetres look larger from above. One photo cannot tell; several from different places correct most of it.

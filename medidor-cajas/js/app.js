@@ -1,5 +1,5 @@
 import { T } from './i18n.js';
-import { CARD, FRAME, cardPath, gaugePath, fluteFromCount, cardSTL, card3MF, cardPDF } from './card.js';
+import { CARD, FRAME, PRINTED, cardPath, gaugePath, fluteFromCount, cardSTL, card3MF, cardPDF } from './card.js';
 import { toDXF, toSVG, extent } from './dxf.js';
 import { focal35 } from './exif.js';
 import { arcOf } from './shape.js';
@@ -22,10 +22,12 @@ async function send(msg, transfer = []) {
   if (worker) worker.postMessage(msg, transfer);
   else setTimeout(() => { try { local(msg, onMsg); } catch (x) { failed({ code: 'crash', detail: String(x) }); } }, 30);
 }
-const opts = () => ({ frame: set.size, thickness: set.thickness, square: set.square, sym: set.sym, tolerance: tolerance });
+let sample = false; // the example was drawn with an exact card
+const frame = () => set.size || (sample || !set.thickness ? null : PRINTED);
+const opts = () => ({ frame: frame(), measured: !!set.size, thickness: set.thickness, square: set.square, sym: set.sym, tolerance: tolerance });
 
 /* ---------- State ---------- */
-let count = 0, adding = false, checked = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
+let count = 0, adding = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move', showPhoto = true;
 let D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }, hist = [], sel = null, draft = null, corners = [], view = { k: 1, x: 0, y: 0 };
 const stage = s => { app.dataset.stage = s; }, copy = o => JSON.parse(JSON.stringify(o));
 const push = () => { hist.push({ D: copy(D), V: { res, bounds, bg } }); if (hist.length > 100) hist.shift(); while (new Set(hist.map(h => h.V.bg)).size > 8) hist.shift(); }; // each click keeps its own flattened photo
@@ -35,12 +37,12 @@ function message(k) { $('msg').hidden = !k; $('msg').textContent = k ? t(k) : ''
 
 const MAX = 8; // photos of one box: more add little and phones run out of memory
 /** One photo or several of the same box. add: they join the ones already open, and undo brings the earlier drawing back. */
-async function open(files, add = false) {
+async function open(files, add = false, demo = false) {
   files = [...files].slice(0, add ? MAX - count : MAX); if (!files.length) return message(add ? 'e.max' : ''); message(''); busy('p.load'); saved(''); const list = [], total = files.length + (add ? count : 0);
   for (const f of files) { try { list.push(await load(f, total > 2 ? 3200 : 4096)); } catch { /* not a picture */ } }
   if (!list.length) { $('busy').hidden = true; if (!photo) stage('start'); else if (app.dataset.stage === 'busy') stage('done'); return message('e.decode'); }
   adding = add && !!res; if (adding) count += list.length;
-  else { count = list.length; flute(''); $('count').value = $('countMsg').textContent = ''; photo = list[0].canvas; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = null; corners = []; stage('busy'); resize(); }
+  else { sample = demo; frameView(); count = list.length; flute(''); $('count').value = $('countMsg').textContent = ''; photo = list[0].canvas; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = null; corners = []; stage('busy'); resize(); }
   const photos = list.map(({ canvas, ...p }) => p); send({ type: 'photo', add: adding, photos, opts: opts() }, photos.map(p => p.data));
 }
 async function load(file, max) {
@@ -87,7 +89,7 @@ function picked(m) {
 }
 let act0 = [0, 0];
 function show(m) {
-  if (adding) push(); picture(m); checked = false; $('check').open = m.check.some(c => c.level); $('tapeMsg').textContent = ''; corners = [];
+  if (adding) push(); picture(m); $('check').open = m.check.some(c => c.level); $('tapeMsg').textContent = ''; corners = [];
   const all = m.poly ? [{ type: 'poly', layer: 'CUT', pts: m.poly }, ...lines(m.creases), ...cutouts(m.holes)] : [], v = set.trace;
   D = { shapes: all.filter(o => shown(o, v)), sx: 1, sy: 1, cal: {}, trace: v, hidden: all.filter(o => !shown(o, v)) }; if (!adding) hist = []; adding = false; sel = null;
   $('tol').value = m.tolerance || 20; stage('done'); setTool(m.poly ? 'move' : 'outline'); resize(); fit(); refresh();
@@ -299,24 +301,28 @@ $('camera').onclose = () => { shoot.id++; shoot.live?.getTracks().forEach(k => k
 $('camNo').onclick = () => $('camera').close(); $('camOk').onclick = () => { const f = shoot.list.map(s => s.file), add = shoot.add; $('camera').close(); if (f.length) open(f, add); };
 for (const i of ['cam', 'lib']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; keep(f); };
 $('shoot').onclick = () => camera(false); $('shootMore').onclick = () => camera(true); $('sym').onchange = e => symmetry(e.target.value);
-$('demo').onclick = async () => { busy('p.load'); try { open([await (await fetch(new URL('../assets/demo.jpg', import.meta.url))).blob()]); } catch { failed({ code: 'decode' }); } };
+$('demo').onclick = async () => { busy('p.load'); try { open([await (await fetch(new URL('../assets/demo.jpg', import.meta.url))).blob()], false, true); } catch { failed({ code: 'decode' }); } };
 for (const el of [$('drop'), $('stage')]) { el.ondragover = e => { e.preventDefault(); el.classList.add('over'); }; el.ondragleave = () => el.classList.remove('over'); el.ondrop = e => { e.preventDefault(); el.classList.remove('over'); const f = [...e.dataTransfer.files]; if (f.length) open(f); }; }
 document.querySelectorAll('[data-trace]').forEach(b => { b.onclick = () => trace(b.dataset.trace); });
 $('useCorners').onclick = () => { busy('p.card'); send({ type: 'measure', corners, opts: opts() }); };
 /** A new card size only changes the scale: keep the user's edits, unless a tape measurement already set the scale. */
-function rescale(f) { if (D.cal.x || D.cal.y) return; if (hist.length) { scaleBy(f, f); refresh(); fit(); } else again(); }
+function reframe(old, k = 1) {
+  if (D.cal.x || D.cal.y) return; if (!hist.length) return again();
+  const now = frame(), at = (f, i) => f ? f[i] : i ? FRAME.h : FRAME.w, w = at(now, 0) / at(old, 0) * k, h = at(now, 1) / at(old, 1) * k, [a, b] = res.cards[0].outline, c = ((b[0] - a[0]) / dist(a, b)) ** 2; // the card may lie at an angle on the sheet
+  scaleBy(w * c + h * (1 - c), w * (1 - c) + h * c); refresh(); fit();
+}
 function scaleBy(fx, fy) { push(); D.sx *= fx; D.sy *= fy; for (const o of [...D.shapes, ...D.hidden]) grow(o, fx, fy); }
 const again = () => { if (res) { busy('p.card'); send({ type: 'measure', opts: opts() }); } };
 $('redo').onclick = again; $('tol').oninput = e => { tolerance = +e.target.value; $('tolV').textContent = tolerance; };
 $('square').checked = set.square; $('square').onchange = e => { set.square = e.target.checked; save(); };
-function frameView() { const f = set.size; $('fw').value = f ? f[0] : ''; $('fh').value = f ? f[1] : ''; $('fw').placeholder = FRAME.w; $('fh').placeholder = FRAME.h; $('frameP').className = 'k fr'; $('frameP').textContent = t('frameP')(!!f); }
+function frameView() { const f = set.size, d = frame() || [FRAME.w, FRAME.h]; $('fw').value = f ? f[0] : ''; $('fh').value = f ? f[1] : ''; if (!f) { $('fw').placeholder = d[0]; $('fh').placeholder = d[1]; } $('frameP').className = 'k fr'; $('frameP').textContent = t('frameP')(!!f, d); }
 $('fw').onchange = $('fh').onchange = () => {
-  const old = set.size, val = i => $(i).value === '' ? null : +$(i).value, w = val('fw'), h = val('fh');
+  const old = frame(), val = i => $(i).value === '' ? null : +$(i).value, w = val('fw'), h = val('fh');
   if ((w !== null && Math.abs(w - FRAME.w) > 3) || (h !== null && Math.abs(h - FRAME.h) > 3)) { $('frameP').className = 'note bad fr'; $('frameP').textContent = t('frameBad'); return; } // most likely the whole card was measured
   if (w !== null && h !== null) set.size = [w, h]; else if (w === null && h === null) set.size = null; else return;
-  save(); frameView(); const now = set.size, r = f => f ? (f[0] / FRAME.w + f[1] / FRAME.h) / 2 : 1; if (res) rescale(r(now) / r(old));
+  save(); frameView(); if (res) reframe(old);
 };
-$('thick').value = set.thickness; $('thick').onchange = e => { const d = +e.target.value - set.thickness; set.thickness = +e.target.value; save(); if (res) rescale(1 + d / res.height); };
+$('thick').value = set.thickness; $('thick').onchange = e => { const d = +e.target.value - set.thickness, old = frame(); set.thickness = +e.target.value; save(); frameView(); if (res) reframe(old, 1 + d / res.height); };
 /** Things a tape can measure: the overall size, or the selected line. */
 function options(el) {
   const line = sel?.e !== undefined && D.shapes[sel.s]?.pts && !bend(D.shapes[sel.s], sel.e), prev = el.value, had = el.dataset.line === '1', O = line && outShapes()[sel.s].pts, b = D.shapes.length ? extent(outShapes()) : { w: 0, h: 0 }, L = O && segs(D.shapes[sel.s])[sel.e].map(i => O[i]);
@@ -333,19 +339,13 @@ function tape(what, input) {
 }
 $('apply').onclick = () => { const e = tape($('what').value, $('real').value); if (e) { $('tapeMsg').className = 'note bad'; $('tapeMsg').textContent = t(e); } else $('real').value = ''; };
 $('real').onkeydown = e => { if (e.key === 'Enter') $('apply').click(); };
-/* The tape check comes before the first download of each drawing, unless it is already done or skipped. */
-let pending = null;
-function guarded(go) { if (checked || D.cal.x || D.cal.y) return go(); pending = go; options($('what2')); $('real2').value = ''; $('askMsg').textContent = ''; $('ask').showModal(); $('real2').focus(); }
-$('askOk').onclick = () => { const e = tape($('what2').value, $('real2').value); $('askMsg').textContent = e ? t(e) : ''; if (!e) { $('ask').close(); pending(); } };
-$('askSkip').onclick = () => { checked = true; $('ask').close(); pending(); }; $('askNo').onclick = () => $('ask').close();
-$('real2').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('askOk').click(); } };
 $('name').value = set.name; $('name').oninput = e => { set.name = e.target.value; save(); };
 $('units').value = set.units; $('units').onchange = e => { set.units = e.target.value; save(); refresh(); }; $('round').value = set.round; $('round').onchange = e => { set.round = e.target.value; save(); refresh(); };
 const flute = v => { set.flute = v; $('flute').value = v; save(); };
 $('flute').value = set.flute; $('flute').onchange = e => { flute(e.target.value); $('count').value = $('countMsg').textContent = ''; };
 $('count').oninput = e => { const n = +e.target.value, k = n > 0 && fluteFromCount(n); if (k) flute(k); $('countMsg').textContent = n > 0 ? k ? t('countOk')(k) : t('countNo') : ''; };
 $('dims').checked = set.dims; $('dims').onchange = e => { set.dims = e.target.checked; save(); };
-$('dxf').onclick = () => guarded(() => download(`${fname()}${set.flute && '-' + set.flute}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims, note: set.flute && `${t('flute')} ${set.flute}` }), 'application/dxf')); $('svg').onclick = () => guarded(() => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml'));
+$('dxf').onclick = () => download(`${fname()}${set.flute && '-' + set.flute}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims, note: set.flute && `${t('flute')} ${set.flute}` }), 'application/dxf'); $('svg').onclick = () => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml');
 document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${b.dataset.stl}.stl`, cardSTL(b.dataset.stl), 'model/stl'); }); $('mf').onclick = () => download('tarjeta-smartco.3mf', card3MF(), 'model/3mf'); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
 $('copy').onclick = async () => { const b = extent(outShapes()), e = errors(); try { await navigator.clipboard.writeText(t('summary')(set.name || t('defName'), len(b.w), len(b.h), set.units, len(e[0]), len(e[1])) + (set.flute && `\n${t('flute')}: ${set.flute}`)); saved(t('copied')); } catch { /* clipboard refused */ } };
 $('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; flute(''); message(''); stage('start'); refresh(); scrollTo(0, 0); };
