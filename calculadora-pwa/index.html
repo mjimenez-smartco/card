@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es-MX">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>Calculadora SmartCo</title>
+		<meta name="theme-color" content="#FAFCFA" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<meta name="apple-mobile-web-app-title" content="Calculadora" />
+		<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+		<link rel="icon" href="/icons/icon-192.png" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<link rel="stylesheet" href="/client/style.css" />
+		<script type="module" src="/client/main.ts"></script>
+	</head>
+	<body>
+		<header>
+			<div class="bar">
+				<img src="/client/logo-smartco.webp" alt="SmartCo Packaging" width="553" height="140" />
+				<h1>Calculadora</h1>
+				<button id="theme" type="button" class="ghost">Oscuro</button>
+			</div>
+		</header>
+		<main>
+			<section class="card" aria-label="Calculadora">
+				<output id="expression" class="expression" aria-label="Operación"></output>
+				<output id="result" class="result" aria-label="Resultado">0</output>
+				<div class="keys" id="keys">
+					<button type="button" data-key="C" class="fn" aria-label="Limpiar">C</button>
+					<button type="button" data-key="±" class="fn" aria-label="Cambiar signo">±</button>
+					<button type="button" data-key="%" class="fn" aria-label="Por ciento">%</button>
+					<button type="button" data-key="/" class="op" aria-label="Entre">÷</button>
+					<button type="button" data-key="7">7</button>
+					<button type="button" data-key="8">8</button>
+					<button type="button" data-key="9">9</button>
+					<button type="button" data-key="*" class="op" aria-label="Por">×</button>
+					<button type="button" data-key="4">4</button>
+					<button type="button" data-key="5">5</button>
+					<button type="button" data-key="6">6</button>
+					<button type="button" data-key="-" class="op" aria-label="Menos">−</button>
+					<button type="button" data-key="1">1</button>
+					<button type="button" data-key="2">2</button>
+					<button type="button" data-key="3">3</button>
+					<button type="button" data-key="+" class="op" aria-label="Más">+</button>
+					<button type="button" data-key="⌫" aria-label="Borrar último">⌫</button>
+					<button type="button" data-key="0">0</button>
+					<button type="button" data-key="." aria-label="Punto decimal">.</button>
+					<button type="button" data-key="=" class="eq" aria-label="Igual">=</button>
+				</div>
+				<details>
+					<summary>Cómo calcula</summary>
+					<p>
+						Primero multiplica y divide, después suma y resta. En sumas y restas, el % se toma del
+						total anterior: 200 + 10% = 220. En lo demás divide entre 100: 200 × 10% = 20.
+					</p>
+				</details>
+			</section>
+			<section class="card" aria-labelledby="history-title">
+				<h2 id="history-title">Historial compartido</h2>
+				<form id="save">
+					<div class="label">
+						<label for="note">Nota (opcional)</label>
+						<button
+							type="button"
+							class="tip"
+							id="tip"
+							aria-label="Ayuda sobre la nota"
+							aria-expanded="false"
+							aria-controls="tip-text"
+						>
+							i
+						</button>
+					</div>
+					<p id="tip-text" class="pop" role="tooltip" hidden>
+						Texto corto para reconocer la operación, por ejemplo el cliente o el número de parte. Lo
+						ve todo el equipo.
+					</p>
+					<input id="note" maxlength="80" autocomplete="off" enterkeyhint="done" />
+					<div class="actions">
+						<button type="submit" class="primary">Guardar para el equipo</button>
+						<button type="button" id="copy" class="ghost">Copiar resumen</button>
+					</div>
+				</form>
+				<p id="status" class="status" role="status"></p>
+				<button type="button" id="login" class="primary" hidden>Iniciar sesión de nuevo</button>
+				<ul id="history"></ul>
+			</section>
+		</main>
+	</body>
+</html>
