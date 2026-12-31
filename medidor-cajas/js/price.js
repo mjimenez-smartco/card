@@ -19,5 +19,5 @@ export function perLayer(lengthMm, widthMm) {
 export function price({ longMm, shortMm, flute, color, grade, extras, margin, sell }, rates) {
   const area = grossArea(longMm, shortMm), rate = rates?.[color]?.[flute]?.[grade];
   if (!area) return { error: 'size' }; if (!rate) return { error: rates ? 'paper' : 'rates' };
-  const cost = area * rate + extras; return { price: sell ?? cost / (1 - margin), margin: sell ? 1 - cost / sell : margin, minBoxes: Math.ceil(3000 / area) };
+  const cost = area * rate + extras; return { cost, price: sell ?? cost / (1 - margin), margin: sell ? 1 - cost / sell : margin, minBoxes: Math.ceil(3000 / area) };
 }
