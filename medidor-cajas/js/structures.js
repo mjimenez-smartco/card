@@ -1,4 +1,4 @@
-// Box structures the app knows. To add one: its flat outline (mm, any size, it is compared by shape), how the
+// Box structures the app knows. To add one: its flat outlines (mm, any size, they are compared by shape), how the
 // folded base follows from the sheet, and its strength constants.
 
 /** Full outline from the quarter at x >= 0, y >= 0 (centre at 0,0), listed from the top centre to the right centre. */
@@ -6,8 +6,13 @@ const mirror4 = q => { const r = q.map(([x, y]) => [x, -y]).reverse(), h = [...q
 
 export const STRUCTURES = [{
   id: '12-6-foldover-ends', name: '12-6',
-  // SmartCo drawing 793 x 432. Slits have no width and are left out.
-  outline: mirror4([[0, 375.5], [28.5, 375.5], [31.5, 390.5], [49, 390.5], [50.5, 396.5], [76, 396.5], [77.5, 390.5], [119.5, 390.5], [119.5, 299], [126, 289.5], [126, 282.5], [139.5, 282.5], [139.5, 314], [193.5, 314], [193.5, 269], [216, 269], [216, 147], [199, 147], [199, 97], [216, 97], [216, 25], [199, 25], [199, 0]]),
+  // Every known cut of this structure. Slits have no width and are left out.
+  outlines: [
+    // Notched sides, drawing 793 x 432.
+    mirror4([[0, 375.5], [28.5, 375.5], [31.5, 390.5], [49, 390.5], [50.5, 396.5], [76, 396.5], [77.5, 390.5], [119.5, 390.5], [119.5, 299], [126, 289.5], [126, 282.5], [139.5, 282.5], [139.5, 314], [193.5, 314], [193.5, 269], [216, 269], [216, 147], [199, 147], [199, 97], [216, 97], [216, 25], [199, 25], [199, 0]]),
+    // Straight sides with a wide recess and round hand holes, about 813 x 452.
+    mirror4([[0, 387], [25, 387], [31, 400], [65, 404], [120, 399], [121, 302], [126, 288], [141, 291], [144, 315], [221, 315], [225, 144], [223, 137], [210, 128], [210, 0]]),
+  ],
   // The long side of the sheet holds the length plus four heights (end walls folded over); the short side, the width plus two.
   // Offsets checked on two drawings: sheet 820 x 443, inside height 93 -> outside base 404 x 254; sheet 793 x 432, height 90 -> 389 x 249.
   height: { inside: 95, range: 10 },

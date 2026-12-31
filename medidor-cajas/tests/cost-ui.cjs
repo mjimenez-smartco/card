@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.spl
     if (opts.permissions) await c.grantPermissions(['clipboard-read', 'clipboard-write']);
     const jpg = await p.evaluate(async () => {
       const { STRUCTURES: [s] } = await import('/js/structures.js'), { cardPath, CARD } = await import('/js/card.js'), k = 2.4, c = document.createElement('canvas'); c.width = 1100 * k; c.height = 720 * k; const g = c.getContext('2d'); g.scale(k, k); g.fillStyle = '#8b98a0'; g.fillRect(0, 0, 1100, 720);
-      g.fillStyle = '#c29a68'; g.beginPath(); s.outline.forEach(([x, y]) => g.lineTo(550 + y * 820 / 793, 360 + x * 443 / 432)); g.fill(); g.translate(508, 333); g.fillStyle = '#fff'; g.fillRect(0, 0, CARD.w, CARD.h); g.fillStyle = '#111'; g.fill(new Path2D(cardPath())); return c.toDataURL('image/jpeg', 0.95).split(',')[1];
+      g.fillStyle = '#c29a68'; g.beginPath(); s.outlines[0].forEach(([x, y]) => g.lineTo(550 + y * 820 / 793, 360 + x * 443 / 432)); g.fill(); g.translate(508, 333); g.fillStyle = '#fff'; g.fillRect(0, 0, CARD.w, CARD.h); g.fillStyle = '#111'; g.fill(new Path2D(cardPath())); return c.toDataURL('image/jpeg', 0.95).split(',')[1];
     });
     const ready = () => p.waitForFunction(() => document.getElementById('app').dataset.stage === 'done' && document.getElementById('busy').hidden, null, { timeout: 25000 });
     assert(await p.isDisabled('[data-go="4"]')); await p.setInputFiles('#file', { name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') }); await p.waitForTimeout(150); await ready();

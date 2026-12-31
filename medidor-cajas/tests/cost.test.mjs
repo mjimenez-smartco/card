@@ -9,8 +9,8 @@ for (const [L, W, o] of [[0, 249, load], [389, -1, load], [389, 249, { ...load, 
 // Base from the sheet, on two real drawings.
 assert.deepEqual(S.base(820, 443, 93), { lengthMm: 404, widthMm: 254 }); assert.deepEqual(S.base(793, 432, 90), { lengthMm: 389, widthMm: 249 });
 // Same shape in any size, proportion or turn; other shapes do not match.
-const bent = (f) => S.outline.map(f); for (const f of [p => p, ([x, y]) => [y * 1.4 + 9, x * 1.4], ([x, y]) => [x * 1.05, y * 0.97], ([x, y]) => [-x, y + 50]]) assert(match(bent(f)));
-const wiggle = bent(([x, y], i) => [x + 2.5 * Math.sin(i * 7), y + 2.5 * Math.cos(i * 5)]); assert(match(wiggle), JSON.stringify(compare(wiggle, S)));
+const bent = (f) => S.outlines[0].map(f); for (const f of [p => p, ([x, y]) => [y * 1.4 + 9, x * 1.4], ([x, y]) => [x * 1.05, y * 0.97], ([x, y]) => [-x, y + 50]]) assert(match(bent(f)));
+assert(match(S.outlines[1].map(([x, y]) => [y * 1.1 + 5, x * 1.1])), 'the cut with hand holes'); const wiggle = bent(([x, y], i) => [x + 2.5 * Math.sin(i * 7), y + 2.5 * Math.cos(i * 5)]); assert(match(wiggle), JSON.stringify(compare(wiggle, S)));
 for (const P of [[[0, 0], [793, 0], [793, 432], [0, 432]], [[90, 0], [342, 0], [342, 90], [432, 90], [432, 700], [342, 700], [342, 793], [90, 793], [90, 700], [0, 700], [0, 90], [90, 90]], bent(([x, y]) => [x, y * 3])]) assert.equal(match(P), null);
 // Layout (same areas as the box costing tool) and price.
 for (const [l, w, a] of [[820, 443, 0.3878], [793, 432, 0.3671], [500, 300, 0.1628], [1000, 600, 0.6303], [1100, 520, 0.6089]]) assert(Math.abs(grossArea(l, w) - a) < 1e-4, `${l} ${grossArea(l, w)}`); assert.equal(grossArea(2500, 1800), null);
