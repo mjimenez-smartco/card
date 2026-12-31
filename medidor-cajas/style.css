@@ -43,7 +43,7 @@ h3{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;line-h
 main{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;padding-block:10px 32px}
 .steps{display:flex;gap:6px;grid-column:1/-1}.steps button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:4px 6px;border:0;border-bottom:3px solid var(--line);background:none;color:var(--mut);font:800 15px "Nunito Sans",sans-serif;cursor:pointer}.steps i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--line);font-style:normal;font-size:13px}
 .steps button:disabled{cursor:default;opacity:.6}.steps [data-done]{border-color:var(--ink);color:var(--ink)}.steps [aria-current]{border-color:var(--or);color:var(--ink)}.steps [aria-current] i{background:var(--or);color:#1F2123}
-.msg{grid-column:1/-1}main:not([data-step="1"]) .start,[data-step="1"] :is(.stage,.out),[data-step="2"] .out,[data-step="3"] .edit{display:none}
+.msg{grid-column:1/-1}main:not([data-step="1"]) .start,[data-step="1"] :is(.stage,.out),[data-step="2"] .out,[data-step="3"] .edit,[data-step="4"] :is(.stage,.out),main:not([data-step="4"]) :is(.cost,.quote){display:none}
 [data-step="3"] #cv{pointer-events:none}@media(min-width:961px){[data-step="3"]{grid-template-columns:minmax(0,1fr) 380px}}@media(max-width:960px){[data-step="3"] .cv{height:34vh;min-height:220px}}
 .start{padding:24px;width:100%;max-width:620px;margin:3vh auto 0}.start ol{margin:0 0 22px;padding:0;list-style:none;counter-reset:n;display:grid;gap:16px}.start li{counter-increment:n;display:flex;align-items:center;gap:14px;font-size:20px;font-weight:600}.start li::before{content:counter(n);width:30px;font:400 28px/1 var(--display);color:var(--big)}.over{outline:3px dashed var(--or);outline-offset:-8px}
 .lk{border:0;background:none;color:var(--mut);font:600 15px "Nunito Sans",sans-serif;text-decoration:underline;min-height:44px;padding:0 8px;cursor:pointer}
@@ -66,3 +66,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start
 @media(max-width:560px){#check:not([open]){flex:1 1 0}.bar .b{padding-inline:14px}#next{padding-inline:18px}}
 @media(max-width:560px){[data-step="2"] .cv{height:max(250px,calc(100dvh - 392px));min-height:0}.photo{bottom:auto;top:8px}.hint{top:auto;bottom:10px}}
 @media(max-width:380px){.hb span{display:none}.steps button{font-size:13px;gap:5px}.steps i{width:20px;height:20px;flex:none}.tools button{font-size:11px}.row1{flex-wrap:wrap}.row1 select{flex:1 1 120px}.bar .b{padding-inline:10px}#check summary{font-size:13px}}
+[data-step="4"]{align-items:start}@media(min-width:861px){[data-step="4"]{grid-template-columns:minmax(0,1fr) 380px}.quote{position:sticky;top:16px}}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:end}.cost>.f:first-child{margin-top:0}.pair{display:flex;gap:6px}.pair select{flex:0 0 74px}#cMatch{font-size:14px}
+.lab{font-size:14px;color:var(--mut)}.quote .big{font-size:clamp(24px,8vw,34px)}.mid{font:400 22px/1.2 var(--display)}.quote .total{margin-bottom:12px}#cWarn{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;font-size:14px}#cWarn:empty{display:none}#cWarn li{border-left:3px solid var(--or);padding-left:10px}
+@media(max-width:560px){.steps button{font-size:13px;gap:5px;padding-inline:2px}.steps i{width:20px;height:20px;flex:none}}
+@media(max-width:380px){.steps button{flex-direction:column;gap:2px;font-size:12px}}

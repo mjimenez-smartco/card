@@ -3,11 +3,17 @@ import { CARD, FRAME, PRINTED, cardPath, gaugePath, cardSTL, card3MF, cardPDF } 
 import { toDXF, toSVG, extent } from './dxf.js';
 import { focal35 } from './exif.js';
 import { arcOf } from './shape.js';
+import { STRUCTURES } from './structures.js';
+import { match } from './match.js';
+import { requiredEct } from './ect.js';
+import { price } from './price.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
 const KEY = 'sco-medidor', DEF = { theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '1', sym: 'auto', trace: 'outline', dims: false, photo: true, square: true, name: '' };
+const COST = { weight: '', unit: 'lb', high: '', safety: '', flute: 'C', color: 'kraft', extras: '', margin: '25', height: '95', target: '' }; let handPick = null; // structure chosen by hand; null follows the photo
 let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem(KEY)); set = { ...DEF, ...old }; if (old && !old.v && old.round === '0.5') set.round = '1'; } catch { /* storage unavailable */ }
 if (set.sizes?.[0]) set.size = set.sizes[0]; delete set.sizes; delete set.id; delete set.lang; set.v = 2; // from the version with cards A to D
+const cost = set.cost = { ...COST, ...set.cost };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch { /* storage unavailable */ } };
 const t = k => T.es[k] ?? k;
 
@@ -29,8 +35,8 @@ const opts = () => ({ frame: frame(), measured: !!set.size, thickness: set.thick
 /* ---------- State ---------- */
 let count = 0, adding = false, photo = null, bg = null, bounds = null, res = null, tolerance = null, tool = 'move';
 let D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }, hist = [], sel = null, draft = null, corners = [], view = { k: 1, x: 0, y: 0 };
-/** Steps: 1 photos, 2 outline, 3 download. */
-const go = n => { if (n === +app.dataset.step) return; app.dataset.step = n; if (n === 3) { tool = 'move'; draft = null; sel = null; } tip(null); refresh(); resize(); fit(); scrollTo(0, 0); };
+/** Steps: 1 photos, 2 outline, 3 download, 4 cost. */
+const go = n => { if (n === +app.dataset.step) return; app.dataset.step = n; if (n > 2) { tool = 'move'; draft = null; sel = null; } tip(null); refresh(); resize(); fit(); scrollTo(0, 0); };
 const stage = s => { app.dataset.stage = s; app.dataset.step = s === 'start' ? 1 : 2; }, copy = o => JSON.parse(JSON.stringify(o));
 const push = () => { hist.push({ D: copy(D), V: { res, bounds, bg } }); if (hist.length > 100) hist.shift(); while (new Set(hist.map(h => h.V.bg)).size > 8) hist.shift(); }; // each click keeps its own flattened photo
 const pop = () => { const h = hist.pop(); D = h.D; ({ res, bounds, bg } = h.V); };
@@ -44,7 +50,7 @@ async function open(files, add = false, demo = false) {
   for (const f of files) { try { list.push(await load(f, total > 2 ? 3200 : 4096)); } catch { /* not a picture */ } }
   if (!list.length) { $('busy').hidden = true; if (!photo) stage('start'); else if (app.dataset.stage === 'busy') stage('done'); return message('e.decode'); }
   adding = add && !!res; if (adding) count += list.length;
-  else { sample = demo; frameView(); count = list.length; flute(''); photo = list[0].canvas; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = null; corners = []; stage('busy'); resize(); }
+  else { sample = demo; frameView(); count = list.length; flute(''); handPick = null; photo = list[0].canvas; bg = null; res = null; tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = null; corners = []; stage('busy'); resize(); }
   const photos = list.map(({ canvas, ...p }) => p); send({ type: 'photo', add: adding, photos, opts: opts() }, photos.map(p => p.data));
 }
 async function load(file, max) {
@@ -250,7 +256,7 @@ function refresh() {
   $('views').hidden = !done; $('photoL').hidden = !done; $('sym').disabled = !res?.poly; $('sym').value = set.sym;
   $('sym').options[0].textContent = set.sym !== 'auto' || !res?.sym ? t('symAuto') + ' automática' : t('symAuto') + (res.sym.got === 'none' ? `: ${t('symNot')}` : ` ✓ ${t({ xy: 'symXY', x: 'symX', y: 'symY' }[res.sym.got])}`); document.querySelectorAll('[data-trace]').forEach(b => b.setAttribute('aria-pressed', b.dataset.trace === set.trace)); document.querySelectorAll('.u').forEach(e => { e.textContent = set.units; });
   const has = done && D.shapes.length > 0; $('next').hidden = !done; $('next').disabled = !has;
-  for (const b of document.querySelectorAll('[data-go]')) { const n = +b.dataset.go; b.disabled = n === 2 ? st === 'start' : n === 3 && !has; b.toggleAttribute('data-done', n < +app.dataset.step); if (b.dataset.go === app.dataset.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); } ['dxf', 'svg', 'copy'].forEach(i => { $(i).disabled = !has; });
+  for (const b of document.querySelectorAll('[data-go]')) { const n = +b.dataset.go; b.disabled = n === 2 ? st === 'start' : n > 2 && !has; b.toggleAttribute('data-done', n < +app.dataset.step); if (b.dataset.go === app.dataset.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); } ['dxf', 'svg', 'copy', 'toCost'].forEach(i => { $(i).disabled = !has; }); if (has && app.dataset.step === '4') quote();
   $('big').textContent = '—'; $('est').textContent = ''; if (has) { const b = extent(outShapes()), e = errors(); $('big').textContent = `${len(b.w)} × ${len(b.h)} ${set.units}`; $('est').textContent = `${t('est')(len(e[0]), len(e[1]), set.units)}. ${t('cards')(res.cards.length)}.${res.photos.of > 1 ? ' ' + t('used')(res.photos.used, res.photos.of) + '.' : ''}${D.cal.x || D.cal.y ? ' ' + t('ctrue') + '.' : ''}`; }
   options($('what')); $('real').disabled = $('apply').disabled = !has;
   $('tolV').textContent = tolerance ? tolerance : `${t('auto')} (${res?.tolerance || '–'})`;
@@ -357,18 +363,47 @@ $('apply').onclick = () => { const e = tape($('what').value, $('real').value); i
 $('real').onkeydown = e => { if (e.key === 'Enter') $('apply').click(); };
 $('name').value = set.name; $('name').oninput = e => { set.name = e.target.value; save(); };
 $('units').value = set.units; $('units').onchange = e => { set.units = e.target.value; save(); refresh(); }; $('round').value = set.round; $('round').onchange = e => { set.round = e.target.value; save(); refresh(); };
-const flute = v => { set.flute = v; $('flute').value = v; save(); };
+const flute = v => { set.flute = v; $('flute').value = v; if (['B', 'C', 'E', 'BC'].includes(v)) $('cFlute').value = cost.flute = v; save(); };
 $('flute').value = set.flute; $('flute').onchange = e => { flute(e.target.value); };
 $('showPhoto').checked = set.photo; $('showPhoto').onchange = e => { set.photo = e.target.checked; save(); draw(); };
 $('dims').checked = set.dims; $('dims').onchange = e => { set.dims = e.target.checked; save(); };
 $('dxf').onclick = () => download(`${fname()}${set.flute && '-' + set.flute}.dxf`, toDXF(outShapes(), { inches: set.units === 'in', dims: set.dims, note: set.flute && `${t('flute')} ${set.flute}` }), 'application/dxf'); $('svg').onclick = () => download(`${fname()}.svg`, toSVG(outShapes()), 'image/svg+xml');
 document.querySelectorAll('[data-stl]').forEach(b => { b.onclick = () => download(`tarjeta-${b.dataset.stl}.stl`, cardSTL(b.dataset.stl), 'model/stl'); }); $('mf').onclick = () => download('tarjeta-smartco.3mf', card3MF(), 'model/3mf'); $('pdf').onclick = () => download('tarjetas-papel.pdf', cardPDF(), 'application/pdf');
 $('copy').onclick = async () => { const b = extent(outShapes()), e = errors(); try { await navigator.clipboard.writeText(t('summary')(set.name || t('defName'), len(b.w), len(b.h), set.units, len(e[0]), len(e[1])) + (set.flute && `\n${t('flute')}: ${set.flute}`)); saved(t('copied')); } catch { /* clipboard refused */ } };
-$('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; flute(''); message(''); stage('start'); refresh(); scrollTo(0, 0); };
+$('clear').onclick = () => { photo = bg = res = tolerance = null; D = { shapes: [], sx: 1, sy: 1, cal: {}, trace: set.trace, hidden: [] }; hist = []; sel = draft = null; set.name = ''; $('name').value = ''; flute(''); handPick = null; message(''); stage('start'); refresh(); scrollTo(0, 0); };
 document.querySelectorAll('[data-th]').forEach(b => { b.onclick = () => { set.theme = b.dataset.th; save(); theme(); }; });
-document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => go(+b.dataset.go); }); $('next').onclick = () => go(3); $('cardB').onclick = () => $('cardD').showModal();
+document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => go(+b.dataset.go); }); $('next').onclick = () => go(3); $('toCost').onclick = () => go(4); $('cardB').onclick = () => $('cardD').showModal();
 for (const d of document.querySelectorAll('dialog')) { d.addEventListener('close', () => tip(null)); d.querySelector('[data-close]')?.addEventListener('click', () => d.close()); if (d.id !== 'camera') d.addEventListener('click', e => { if (e.target === d) d.close(); }); }
 function tip(b) { const p = $('pop'); p.hidden = !b; if (!b) return; (b.closest('dialog') || document.body).append(p); p.textContent = b.dataset.text || (b.dataset.from ? $(b.dataset.from).textContent : t(b.dataset.tip)); const r = b.getBoundingClientRect(), q = p.getBoundingClientRect(); p.style.left = Math.max(12, Math.min(innerWidth - q.width - 12, r.left - 20)) + 'px'; p.style.top = (r.top - q.height - 10 > 8 ? r.top - q.height - 10 : r.bottom + 10) + 'px'; }
+
+/* ---------- Cost ---------- */
+const FIELDS = { cWeight: 'weight', cUnit: 'unit', cHigh: 'high', cSafety: 'safety', cFlute: 'flute', cColor: 'color', cExtras: 'extras', cMargin: 'margin', cHeight: 'height', cTarget: 'target' };
+let rates = null; import('./tarifas.js').then(m => { rates = m.RATES; }, () => { rates = null; }).then(() => { if (app.dataset.step === '4') quote(); });
+$('cStruct').replaceChildren(...[['', t('cNone')], ...STRUCTURES.map(s => [s.id, `${s.name} SmartCo`])].map(([v, n]) => new Option(n, v))); $('cStruct').onchange = e => { handPick = e.target.value; quote(); };
+const showCost = () => { for (const id in FIELDS) $(id).value = cost[FIELDS[id]]; }; showCost();
+for (const id in FIELDS) $(id).oninput = e => { cost[FIELDS[id]] = e.target.value; save(); quote(); };
+/** Numbers as typed; NaN when empty. */
+const val = k => { const v = String(cost[k]).trim(); return v === '' ? NaN : +v; };
+let told = null; // what "Copiar resumen" copies
+function quote() {
+  const o = D.shapes.find(isOutline), b = extent(outShapes()), long = Math.max(b.w, b.h), short = Math.min(b.w, b.h), hit = o && match(o.pts), id = handPick ?? hit?.structure.id ?? '', s = STRUCTURES.find(x => x.id === id), same = !!s && hit?.structure === s;
+  $('cStruct').value = id; $('cMatch').textContent = same ? t('cAuto') : s ? t('cHand') : ''; $('cSaved').textContent = ''; told = null;
+  const ask = [], warn = [], h = val('height'), base = s && h > 0 ? s.base(long, short, h) : null, target = val('target'), byTarget = target > 0, kg = cost.unit === 'kg' ? 2.2046226218 : 1, high = val('high'), extras = val('extras'), margin = val('margin') / 100;
+  if (!s) ask.push('struct'); if (!byTarget) { if (!(val('weight') > 0)) ask.push('weight'); if (!(Number.isInteger(high) && high >= 2)) ask.push('high'); if (!(val('safety') > 0)) ask.push('safety'); }
+  if (!(h > 0)) ask.push('height'); let r = null, p = null; const fits = base && base.lengthMm > 0 && base.widthMm > 0;
+  if (s && !same) warn.push('NOMATCH'); if (base && !fits) warn.push('BASE'); if (s && h > 0 && Math.abs(h - s.height.inside) > s.height.range) warn.push('HEIGHT');
+  if (!ask.length && fits) { r = requiredEct({ outsideLengthMm: base.lengthMm, outsideWidthMm: base.widthMm, flute: cost.flute, targetBctLbf: byTarget ? target : null, grossWeightLb: val('weight') * kg, boxesHigh: high, safetyFactor: val('safety') }, s); warn.push(...r.warnings); }
+  if (!(extras >= 0)) ask.push('extras'); if (!(margin >= 0 && margin < 1)) ask.push('margin');
+  if (r?.recommendedGrade && !ask.length) { p = price({ longMm: long, shortMm: short, flute: cost.flute, color: cost.color, grade: r.recommendedGrade, extras, margin }, rates); if (p.error) { warn.push(p.error); p = null; } }
+  const g = r?.recommendedGrade, usd = p && p.price.toLocaleString('es-MX', { style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 3 }).replace(/^USD\s*/, '$') + ' USD';
+  $('cBig').textContent = usd || '—'; $('cPriceTip').hidden = !p; $('cPriceMore').textContent = p ? t('cPriceMore')(nf(p.minBoxes, 0)) : ''; $('cEct').textContent = g ? t('cEctOut')(g, cost.flute) : '—'; $('cEctTip').hidden = !r;
+  $('cEctMore').textContent = r ? t('cEctMore')(nf(r.requiredEct, 1), nf(r.requiredBctLbf, 0), r.predictedBctLbf && nf(r.predictedBctLbf, 0), r.achievedSafetyFactor && nf(r.achievedSafetyFactor, 1)) : ''; $('cBase').textContent = fits ? t('cBase')(nf(base.lengthMm, 0), nf(base.widthMm, 0)) : t('cBase')();
+  $('cAsk').textContent = ask.length ? t('cAsk')(ask.map(k => t('ask.' + k))) : ''; $('cWarn').replaceChildren(...warn.map(k => { const li = document.createElement('li'); li.textContent = t('cw.' + k); return li; }));
+  if (p) { const line = (k, v) => `${t(k)}: ${v}`; told = t('cSummary')(set.name || t('defName'), nf(long, 0), nf(short, 0), $('cStruct').selectedOptions[0].text, [...(byTarget ? [line('cTarget', nf(target, 0) + ' lbf')] : [line('cWeight', `${cost.weight} ${cost.unit}`), line('cHigh', high), line('cSafety', cost.safety)]), line('cColor', $('cColor').selectedOptions[0].text)].join('\n'), t('cEctOut')(g, cost.flute), usd) + (warn.length ? '\n' + warn.map(k => t('cw.' + k)).join('\n') : ''); }
+  $('cCopy').disabled = !told;
+}
+$('cCopy').onclick = async () => { try { await navigator.clipboard.writeText(told); $('cSaved').textContent = t('copied'); } catch { /* clipboard refused */ } };
+$('cClear').onclick = () => { Object.assign(cost, COST); handPick = null; showCost(); save(); quote(); $('cWeight').focus(); };
 theme(); language();
 document.querySelectorAll('.tip').forEach(b => { b.onmouseenter = b.onfocus = () => tip(b); b.onmouseleave = b.onblur = () => tip(null); b.onclick = e => { e.preventDefault(); tip(b); }; }); addEventListener('scroll', () => tip(null), { passive: true });
 new ResizeObserver(() => { const r = cv.getBoundingClientRect(); if (r.width && (Math.abs(cv.width - r.width * devicePixelRatio) > 1 || Math.abs(cv.height - r.height * devicePixelRatio) > 1)) { resize(); fit(); } }).observe(cv);
