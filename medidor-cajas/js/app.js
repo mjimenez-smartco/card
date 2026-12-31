@@ -10,7 +10,7 @@ import { price, perLayer } from './price.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('cv'), cx = cv.getContext('2d'), loupe = $('loupe');
 const KEY = 'sco-medidor', DEF = { theme: '', size: null, flute: '', thickness: 1, units: 'mm', round: '1', sym: 'auto', trace: 'outline', dims: false, photo: true, square: true, name: '' };
-const COST = { weight: '', unit: 'lb', high: '', safety: '', flute: 'C', color: 'kraft', truck: '', pallets: '26', margin: '25', mode: 'margin', sell: '', height: '95', target: '' }; let handPick = null, handGrade = null; // structure and ECT chosen by hand; null follows the photo and the load
+const COST = { weight: '', unit: 'lb', high: '', safety: '', flute: 'C', color: 'kraft', truck: '', pallets: '26', margin: '25', mode: 'margin', sell: '', cheap: false, height: '95', target: '' }; let handPick = null, handGrade = null; // structure and ECT chosen by hand; null follows the photo and the load
 let set = { ...DEF }; try { const old = JSON.parse(localStorage.getItem(KEY)); set = { ...DEF, ...old }; if (old && !old.v && old.round === '0.5') set.round = '1'; } catch { /* storage unavailable */ }
 if (set.sizes?.[0]) set.size = set.sizes[0]; delete set.sizes; delete set.id; delete set.lang; set.v = 2; // from the version with cards A to D
 const cost = set.cost = { ...COST, ...set.cost };
@@ -379,10 +379,10 @@ function tip(b) { const p = $('pop'); openTip = b; p.hidden = !b; if (!b) return
 
 /* ---------- Cost ---------- */
 const FIELDS = { cWeight: 'weight', cUnit: 'unit', cHigh: 'high', cSafety: 'safety', cFlute: 'flute', cColor: 'color', cExtras: 'truck', cPallets: 'pallets', cMargin: 'margin', cSell: 'sell', cHeight: 'height', cTarget: 'target' };
-let rates = null; import('./tarifas.js').then(m => { rates = m.RATES; }, () => { rates = null; }).then(() => { if (app.dataset.step === '4') quote(); });
+let rates = null, cheapRates = null; import('./tarifas.js').then(m => { rates = m.RATES; cheapRates = m.CHEAP; }, () => { rates = null; }).then(() => { if (app.dataset.step === '4') quote(); });
 $('cStruct').replaceChildren(...[['', t('cNone')], ...STRUCTURES.map(s => [s.id, `${s.name} SmartCo`])].map(([v, n]) => new Option(n, v))); $('cStruct').onchange = e => { handPick = e.target.value; quote(); };
 $('cEct').onchange = e => { const v = +e.target.value || null; handGrade = e.target.selectedOptions[0].text === String(v) ? v : null; quote(); };
-const showCost = () => { for (const id in FIELDS) $(id).value = cost[FIELDS[id]]; }; showCost();
+const showCost = () => { for (const id in FIELDS) $(id).value = cost[FIELDS[id]]; $('cCheap').checked = cost.cheap; }; showCost();
 for (const id in FIELDS) $(id).oninput = e => { cost[FIELDS[id]] = e.target.value; save(); quote(); };
 /** Numbers as typed; NaN when empty. */
 const val = k => { const v = String(cost[k]).trim(); return v === '' ? NaN : +v; };
@@ -399,15 +399,16 @@ function quote() {
   if (!handGrade) ask.push(...need); if (truck > 0 && !tall && !ask.includes('high')) ask.push('high');
   if (!(truck >= 0)) ask.push('extras'); if (truck > 0 && !(Number.isInteger(pallets) && pallets > 0)) ask.push('pallets');
   const layer = fits ? perLayer(base.lengthMm, base.widthMm) : 0, load = tall && pallets > 0 ? layer * high * pallets : 0, extras = truck > 0 ? truck / load : 0; if (fits && !layer && truck > 0) warn.push('pallet'); $('cTruck').textContent = load ? t('cTruck')(nf(load, 0), layer, high, pallets) : t('cTruck')(); const bySell = cost.mode === 'price', sell = val('sell'); $('cMarginF').hidden = bySell; $('cSellF').hidden = !bySell; $('cBigL').textContent = t(bySell ? 'cMargin' : 'cPrice'); document.querySelectorAll('[data-mode-c]').forEach(b => b.setAttribute('aria-pressed', b.dataset.modeC === cost.mode)); if (bySell ? !(sell > 0) : !(margin >= 0 && margin < 1)) ask.push(bySell ? 'sell' : 'margin');
-  if (g && fits && !ask.length && Number.isFinite(extras)) { p = price({ longMm: long, shortMm: short, flute: cost.flute, color: cost.color, grade: g, extras, margin, sell: bySell ? sell : undefined }, rates); if (p.error) { warn.push(p.error); p = null; } else if (p.margin < 0) warn.push('LOSS'); }
+  if (g && fits && !ask.length && Number.isFinite(extras)) { p = price({ longMm: long, shortMm: short, flute: cost.flute, color: cost.color, grade: g, extras, margin, sell: bySell ? sell : undefined }, cost.cheap ? cheapRates : rates); if (p.error) { warn.push(p.error); p = null; } else if (p.margin < 0) warn.push('LOSS'); }
   const money = v => v.toLocaleString('es-MX', { style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 3 }).replace(/^USD\s*/, '$') + ' USD', usd = p && money(p.price), spent = p && money(p.cost);
-  const pct = p && nf(p.margin * 100, 1) + ' %'; $('cBig').textContent = (bySell ? pct : usd) || '—'; $('cCost').textContent = spent || '—'; $('cPriceF').hidden = !bySell; $('cPrice2').textContent = usd || '—'; $('cBig').classList.toggle('bad', !!p && p.margin < 0); $('cPriceTip').hidden = !p; $('cPriceMore').textContent = p ? t('cPriceMore')(nf(p.minBoxes, 0)) : ''; $('cEct').disabled = !s; $('cEct').replaceChildren(...(g ? [] : [new Option('—', '')]), ...(s ? s.grades[cost.flute] : []).map(v => new Option(v === best ? t('cCalc')(v) : v, v))); $('cEct').value = g ?? '';
+  const pct = p && nf(p.margin * 100, 1) + ' %'; $('cBig').textContent = (bySell ? pct : usd) || '—'; $('cCost').textContent = spent || '—'; $('cPriceF').hidden = !bySell; $('cPrice2').textContent = usd || '—'; $('cBig').classList.toggle('bad', !!p && p.margin < 0); $('cPriceTip').hidden = !p; $('cPriceMore').textContent = p ? t('cPriceMore')(nf(p.minBoxes, 0), cost.cheap) : ''; $('cEct').disabled = !s; $('cEct').replaceChildren(...(g ? [] : [new Option('—', '')]), ...(s ? s.grades[cost.flute] : []).map(v => new Option(v === best ? t('cCalc')(v) : v, v))); $('cEct').value = g ?? '';
   const bct = r && g && g * r.requiredBctLbf / r.requiredEct; $('cEctMore').textContent = r ? t('cEctMore')(nf(r.requiredEct, 1), nf(r.requiredBctLbf, 0), bct && nf(bct, 0), bct && r.loadLbf && nf(bct / r.loadLbf, 1)) : t('cEctMore')(); $('cBase').textContent = fits ? t('cBase')(nf(base.lengthMm, 0), nf(base.widthMm, 0)) : t('cBase')();
   $('cAsk').textContent = ask.length ? t('cAsk')(ask.map(k => t('ask.' + k))) : ''; $('cWarn').replaceChildren(...warn.map(k => { const li = document.createElement('li'); li.textContent = t('cw.' + k); return li; }));
-  if (p) { const line = (k, v) => `${t(k)}: ${v}`; told = t('cSummary')(set.name || t('defName'), nf(long, 0), nf(short, 0), $('cStruct').selectedOptions[0].text, [...(need.length ? [] : byTarget ? [line('cTarget', nf(target, 0) + ' lbf')] : [line('cWeight', `${cost.weight} ${cost.unit}`), line('cHigh', high), line('cSafety', cost.safety)]), line('cColor', $('cColor').selectedOptions[0].text)].join('\n'), t('cEctOut')(g, cost.flute), spent, usd, pct) + (warn.length ? '\n' + warn.map(k => t('cw.' + k)).join('\n') : ''); }
+  if (p) { const line = (k, v) => `${t(k)}: ${v}`; told = t('cSummary')(set.name || t('defName'), nf(long, 0), nf(short, 0), $('cStruct').selectedOptions[0].text, [...(need.length ? [] : byTarget ? [line('cTarget', nf(target, 0) + ' lbf')] : [line('cWeight', `${cost.weight} ${cost.unit}`), line('cHigh', high), line('cSafety', cost.safety)]), line('cColor', $('cColor').selectedOptions[0].text), ...(cost.cheap ? [line('cPaper', t('cCheap').toLowerCase())] : [])].join('\n'), t('cEctOut')(g, cost.flute), spent, usd, pct) + (warn.length ? '\n' + warn.map(k => t('cw.' + k)).join('\n') : ''); }
   $('cCopy').disabled = !told;
 }
 document.querySelectorAll('[data-mode-c]').forEach(b => { b.onclick = () => { cost.mode = b.dataset.modeC; save(); quote(); }; });
+$('cCheap').onchange = e => { cost.cheap = e.target.checked; save(); quote(); };
 $('cCopy').onclick = async () => { try { await navigator.clipboard.writeText(told); $('cSaved').textContent = t('copied'); } catch { /* clipboard refused */ } };
 $('cClear').onclick = () => { Object.assign(cost, COST); handPick = handGrade = null; showCost(); save(); quote(); $('cWeight').focus(); };
 theme(); language();
