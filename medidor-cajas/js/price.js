@@ -9,9 +9,15 @@ export function grossArea(longMm, shortMm) {
   } return b; };
   const few = best(SOFT_OUTS), any = best(MAX_OUTS); return few && any > few * (1 - WORTH) ? few : any;
 }
-/** Margin is on the price: 25% margin means the cost is 75% of it. */
-export function price({ longMm, shortMm, flute, color, grade, extras, margin }, rates) {
+const PALLET = [48, 40], OVERHANG = 1; // inches; the overhang is the total per direction, and also covers the error of the photo
+/** Boxes per layer on a 48 x 40 in pallet, all facing the same way, as trays are stacked. */
+export function perLayer(lengthMm, widthMm) {
+  const [X, Y] = PALLET.map(v => (v + OVERHANG) * IN), n = (l, w) => Math.floor(X / l) * Math.floor(Y / w);
+  return Math.max(n(lengthMm, widthMm), n(widthMm, lengthMm));
+}
+/** Margin is on the price: 25% margin means the cost is 75% of it. With a selling price, the margin it leaves instead. */
+export function price({ longMm, shortMm, flute, color, grade, extras, margin, sell }, rates) {
   const area = grossArea(longMm, shortMm), rate = rates?.[color]?.[flute]?.[grade];
   if (!area) return { error: 'size' }; if (!rate) return { error: rates ? 'paper' : 'rates' };
-  return { price: (area * rate + extras) / (1 - margin), minBoxes: Math.ceil(3000 / area) };
+  const cost = area * rate + extras; return { price: sell ?? cost / (1 - margin), margin: sell ? 1 - cost / sell : margin, minBoxes: Math.ceil(3000 / area) };
 }

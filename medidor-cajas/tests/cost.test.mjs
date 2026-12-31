@@ -1,5 +1,5 @@
 // node tests/cost.test.mjs
-import assert from 'node:assert/strict'; import { requiredEct } from '../js/ect.js'; import { STRUCTURES } from '../js/structures.js'; import { match, compare } from '../js/match.js'; import { grossArea, price } from '../js/price.js';
+import assert from 'node:assert/strict'; import { requiredEct } from '../js/ect.js'; import { STRUCTURES } from '../js/structures.js'; import { match, compare } from '../js/match.js'; import { grossArea, price, perLayer } from '../js/price.js';
 const S = STRUCTURES[0], q = (L, W, o) => requiredEct({ outsideLengthMm: L, outsideWidthMm: W, ...o }, S), load = { grossWeightLb: 6, boxesHigh: 20, safetyFactor: 10 };
 for (const [L, W, o, ect, grade, bct, warn] of [
   [404, 254, { targetBctLbf: 1230 }, 44.00, 44, 1230, ''], [389, 249, { targetBctLbf: 1102 }, 40.03, 44, 1211, ''], [389, 249, load, 41.41, 44, 1211, ''], [249, 389, load, 41.41, 44, 1211, ''],
@@ -15,4 +15,7 @@ for (const P of [[[0, 0], [793, 0], [793, 432], [0, 432]], [[90, 0], [342, 0], [
 // Layout (same areas as the box costing tool) and price.
 for (const [l, w, a] of [[820, 443, 0.3878], [793, 432, 0.3671], [500, 300, 0.1628], [1000, 600, 0.6303], [1100, 520, 0.6089]]) assert(Math.abs(grossArea(l, w) - a) < 1e-4, `${l} ${grossArea(l, w)}`); assert.equal(grossArea(2500, 1800), null);
 const p = price({ longMm: 820, shortMm: 443, flute: 'C', color: 'kraft', grade: 44, extras: 0.1, margin: 0.25 }, { kraft: { C: { 44: 1 } } }); assert(Math.abs(p.price - (0.38779 + 0.1) / 0.75) < 1e-4); assert.equal(price({ longMm: 820, shortMm: 443, flute: 'C', color: 'blanco', grade: 55, extras: 0, margin: 0 }, { kraft: {} }).error, 'paper');
+{ const q = price({ longMm: 820, shortMm: 443, flute: 'C', color: 'kraft', grade: 44, extras: 0.1, sell: p.price }, { kraft: { C: { 44: 1 } } }); assert(Math.abs(q.margin - 0.25) < 1e-9); assert.equal(q.price, p.price); }
+// 48 x 40 in pallet: 12 of the 12-6, 4 of 600 x 400, one that is too big.
+for (const [l, w, n] of [[404, 254, 12], [389, 249, 12], [254, 404, 12], [600, 400, 4], [385, 243, 12], [409, 259, 12], [1300, 1300, 0]]) assert.equal(perLayer(l, w), n, `${l} x ${w}: ${perLayer(l, w)}`);
 console.log('ok');

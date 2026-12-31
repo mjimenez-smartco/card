@@ -13,7 +13,7 @@ Una o varias fotos de una caja extendida + tarjeta de referencia → DXF a tama�
 - Interfaz (`js/app.js`): 4 pasos (Fotos, Contorno, Descargar, Costo; `data-step`), solo en español. Las explicaciones van en tooltips; los ajustes y la tarjeta, en sus propios menús.
 - `js/structures.js`: estructuras conocidas (por ahora 12-6): contorno, cómo sale la base de la lámina y constantes de resistencia. Para agregar otra, basta un elemento más en la lista.
 - `js/match.js`: compara el contorno con las estructuras por forma, no por tamaño (traslape y distancia entre orillas, en 8 giros y espejos). Si ninguna pasa los límites, no hay coincidencia.
-- `js/ect.js`: peso, estiba y factor de seguridad → BCT → ECT y grado. `js/price.js`: acomodo en P1, incrementables y margen (sobre el precio).
+- `js/ect.js`: peso, estiba y factor de seguridad → BCT → ECT y grado. `js/price.js`: acomodo en P1, cajas por camión (tarimas de 48 × 40 in) para repartir los incrementables, y margen (sobre el precio).
 - Tarifas: `precios.json` (privado, USD por tonelada, proceso y papeles de la caja probada) → `node tools/tarifas.mjs` → `js/tarifas.js` (privado, USD por m² por color, flauta y grado). Ninguno va en git; sin `tarifas.js` la app funciona pero no da precio.
 - `js/dxf.js`: DXF R2000 y SVG.
 
